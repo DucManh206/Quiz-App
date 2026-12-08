@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.data.local.TopicIconKeys
 
 @Immutable
 data class TopicVisualStyle(
@@ -26,42 +27,42 @@ data class TopicVisualStyle(
 
 object TopicVisuals {
     val presets: Map<String, TopicVisualStyle> = mapOf(
-        "general" to TopicVisualStyle(
+        TopicIconKeys.GENERAL to TopicVisualStyle(
             icon = Icons.Rounded.AutoAwesome,
             lightAccent = Color(0xFF4B3FC7),
             lightContainer = Color(0xFFE8E4FF),
             darkAccent = Color(0xFFC7BFFF),
             darkContainer = Color(0xFF322A73)
         ),
-        "science" to TopicVisualStyle(
+        TopicIconKeys.SCIENCE to TopicVisualStyle(
             icon = Icons.Rounded.Science,
             lightAccent = Color(0xFF006B61),
             lightContainer = Color(0xFFC5F2EA),
             darkAccent = Color(0xFF6DDAC9),
             darkContainer = Color(0xFF0F443E)
         ),
-        "tech" to TopicVisualStyle(
+        TopicIconKeys.TECH to TopicVisualStyle(
             icon = Icons.Rounded.Memory,
             lightAccent = Color(0xFF1D5FD6),
             lightContainer = Color(0xFFDCE8FF),
             darkAccent = Color(0xFF99BFFF),
             darkContainer = Color(0xFF16356B)
         ),
-        "math" to TopicVisualStyle(
+        TopicIconKeys.MATH to TopicVisualStyle(
             icon = Icons.Rounded.Calculate,
             lightAccent = Color(0xFF994E00),
             lightContainer = Color(0xFFFFE5CC),
             darkAccent = Color(0xFFFFB86B),
             darkContainer = Color(0xFF552D06)
         ),
-        "history" to TopicVisualStyle(
+        TopicIconKeys.HISTORY to TopicVisualStyle(
             icon = Icons.Rounded.AccountBalance,
             lightAccent = Color(0xFFB32645),
             lightContainer = Color(0xFFFFDCE4),
             darkAccent = Color(0xFFFF9FB2),
             darkContainer = Color(0xFF5A1627)
         ),
-        "geography" to TopicVisualStyle(
+        TopicIconKeys.GEOGRAPHY to TopicVisualStyle(
             icon = Icons.Rounded.Public,
             lightAccent = Color(0xFF1B7340),
             lightContainer = Color(0xFFD3F3DF),
@@ -79,17 +80,4 @@ object TopicVisuals {
     )
 
     fun resolve(iconKey: String): TopicVisualStyle = presets[iconKey] ?: fallback
-
-    fun inferKeyForName(name: String): String {
-        val lower = name.lowercase()
-        return when {
-            lower.contains("tổng hợp") -> "general"
-            lower.contains("khoa học") -> "science"
-            lower.contains("công nghệ") || lower.contains("lập trình") -> "tech"
-            lower.contains("toán") -> "math"
-            lower.contains("lịch sử") -> "history"
-            lower.contains("địa lý") -> "geography"
-            else -> "custom"
-        }
-    }
 }

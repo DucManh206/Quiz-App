@@ -57,9 +57,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.QuizConstants
 import com.example.ui.components.RoleBadge
 import com.example.ui.components.StatBadgePill
 import com.example.ui.components.TopicIconBadge
+import com.example.ui.components.crud.CrudEmptyStateCard
 import com.example.ui.components.formatDateTimeVi
 import com.example.ui.state.AppScreen
 import com.example.ui.state.QuizArenaUiState
@@ -70,12 +72,19 @@ import com.example.ui.theme.QuizArenaTheme
 fun AdminShellScaffold(
     currentScreen: AppScreen,
     onSelectAdminTab: (AppScreen) -> Unit,
+    onBackToDashboard: () -> Unit,
     onExitToPlayer: () -> Unit,
     modifier: Modifier = Modifier,
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
-    BackHandler { onExitToPlayer() }
+    BackHandler {
+        if (currentScreen != AppScreen.AdminDashboard) {
+            onBackToDashboard()
+        } else {
+            onExitToPlayer()
+        }
+    }
 
     val navItems = listOf(
         Triple(AppScreen.AdminDashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
@@ -181,7 +190,6 @@ fun AdminDashboardScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 2x2 KPI Grid
         item(key = "kpi_grid") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -229,7 +237,6 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Quick Actions Bar
         item(key = "quick_actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -264,7 +271,6 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Topic Performance Section
         item(key = "perf_header") {
             Text(
                 text = "Hiệu suất theo chủ đề",
@@ -274,79 +280,84 @@ fun AdminDashboardScreen(
             )
         }
 
-        item(key = "perf_card") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+        if (topicStats.isEmpty()) {
+            item(key = "perf_empty") {
+                CrudEmptyStateCard(message = "Chưa có chủ đề nào để thống kê.")
+            }
+        } else {
+            item(key = "perf_card") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 ) {
-                    topicStats.forEachIndexed { idx, item ->
-                        val barColor = when {
-                            item.totalPlays == 0 -> MaterialTheme.colorScheme.outline
-                            item.averageScorePercent >= 80 -> extended.success
-                            item.averageScorePercent >= 65 -> MaterialTheme.colorScheme.primary
-                            else -> extended.warning
-                        }
-                        Surface(
-                            onClick = { onOpenTopicQuestions(item.topic.id) },
-                            color = Color.Transparent,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TopicIconBadge(iconKey = item.topic.iconKey, size = 34.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        topicStats.forEachIndexed { idx, item ->
+                            val barColor = when {
+                                item.totalPlays == 0 -> MaterialTheme.colorScheme.outline
+                                item.averageScorePercent >= QuizConstants.SCORE_HIGH_THRESHOLD -> extended.success
+                                item.averageScorePercent >= QuizConstants.SCORE_PASS_THRESHOLD -> MaterialTheme.colorScheme.primary
+                                else -> extended.warning
+                            }
+                            Surface(
+                                onClick = { onOpenTopicQuestions(item.topic.id) },
+                                color = Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TopicIconBadge(iconKey = item.topic.iconKey, size = 34.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.topic.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${item.totalPlays} lượt chơi • ${item.questionCount} câu hỏi",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         Text(
-                                            text = item.topic.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${item.totalPlays} lượt chơi • ${item.questionCount} câu hỏi",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = if (item.totalPlays > 0) "${item.averageScorePercent}%" else "—",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = barColor
                                         )
                                     }
-                                    Text(
-                                        text = if (item.totalPlays > 0) "${item.averageScorePercent}%" else "—",
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = barColor
+                                    LinearProgressIndicator(
+                                        progress = { (item.averageScorePercent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = barColor,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { (item.averageScorePercent / 100f).coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = barColor,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
                             }
-                        }
-                        if (idx < topicStats.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            if (idx < topicStats.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Recent Plays Section
         item(key = "recent_header") {
             Text(
                 text = "Lượt chơi gần đây",
@@ -356,64 +367,70 @@ fun AdminDashboardScreen(
             )
         }
 
-        items(recentAttempts, key = { it.attempt.id }) { item ->
-            val scoreBg = when {
-                item.attempt.scorePercent >= 80 -> extended.successContainer
-                item.attempt.scorePercent >= 50 -> MaterialTheme.colorScheme.primaryContainer
-                else -> extended.warningContainer
+        if (recentAttempts.isEmpty()) {
+            item(key = "recent_empty") {
+                CrudEmptyStateCard(message = "Chưa có lượt chơi nào gần đây.")
             }
-            val scoreFg = when {
-                item.attempt.scorePercent >= 80 -> extended.onSuccessContainer
-                item.attempt.scorePercent >= 50 -> MaterialTheme.colorScheme.onPrimaryContainer
-                else -> extended.onWarningContainer
-            }
+        } else {
+            items(recentAttempts, key = { it.attempt.id }) { item ->
+                val scoreBg = when {
+                    item.attempt.scorePercent >= QuizConstants.SCORE_HIGH_THRESHOLD -> extended.successContainer
+                    item.attempt.scorePercent >= QuizConstants.SCORE_PASS_THRESHOLD -> MaterialTheme.colorScheme.primaryContainer
+                    else -> extended.warningContainer
+                }
+                val scoreFg = when {
+                    item.attempt.scorePercent >= QuizConstants.SCORE_HIGH_THRESHOLD -> extended.onSuccessContainer
+                    item.attempt.scorePercent >= QuizConstants.SCORE_PASS_THRESHOLD -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> extended.onWarningContainer
+                }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = item.username.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = item.username.take(1).uppercase(),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.username,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${item.attempt.topicNameSnapshot} • ${formatDateTimeVi(item.attempt.playedAt)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        StatBadgePill(
+                            text = "${item.attempt.scorePercent}%",
+                            containerColor = scoreBg,
+                            contentColor = scoreFg
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = item.username,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${item.attempt.topicNameSnapshot} • ${formatDateTimeVi(item.attempt.playedAt)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    StatBadgePill(
-                        text = "${item.attempt.scorePercent}%",
-                        containerColor = scoreBg,
-                        contentColor = scoreFg
-                    )
                 }
             }
         }

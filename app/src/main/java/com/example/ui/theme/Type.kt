@@ -8,18 +8,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// Static single-weight TTFs require registering Normal only so Compose synthesizes bold weights.
 val BeVietnamProFontFamily = FontFamily(
-    Font(R.font.be_vietnam_pro, FontWeight.Normal),
-    Font(R.font.be_vietnam_pro, FontWeight.Medium),
-    Font(R.font.be_vietnam_pro, FontWeight.SemiBold),
-    Font(R.font.be_vietnam_pro, FontWeight.Bold),
-    Font(R.font.be_vietnam_pro, FontWeight.ExtraBold)
+    Font(R.font.be_vietnam_pro, FontWeight.Normal)
 )
 
 val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
+    Font(R.font.jetbrains_mono, FontWeight.Normal)
 )
 
 val QuizArenaTypography = Typography(

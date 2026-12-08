@@ -1,5 +1,6 @@
 package com.example.ui.screens.admin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -25,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,6 +37,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -56,159 +57,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.core.crud.CrudEditorMode
+import com.example.core.TextNormalizer
 import com.example.data.local.QuestionEntity
 import com.example.data.local.TopicEntity
+import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.RoundedSearchBar
 import com.example.ui.components.StatBadgePill
-import com.example.ui.components.TopicIconBadge
-import com.example.ui.components.crud.CrudEditorSheetScaffold
 import com.example.ui.components.crud.CrudEmptyStateCard
 import com.example.ui.components.crud.CrudItemActionButtons
 import com.example.ui.components.crud.CrudValidationBanner
 import com.example.ui.state.QuestionEditorState
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.theme.QuizArenaTheme
-
-@Composable
-fun AdminTopicListScreen(
-    state: QuizArenaUiState,
-    onSearchChange: (String) -> Unit,
-    onOpenTopicQuestions: (Long) -> Unit,
-    onEditTopic: (TopicEntity) -> Unit,
-    onDeleteTopic: (TopicEntity) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val extended = QuizArenaTheme.extended
-    val topics = remember(state.topicsWithStats, state.adminTopicSearch) {
-        val q = state.adminTopicSearch.trim().lowercase()
-        if (q.isEmpty()) state.topicsWithStats
-        else state.topicsWithStats.filter { it.topic.name.lowercase().contains(q) }
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item(key = "topic_search") {
-            RoundedSearchBar(
-                query = state.adminTopicSearch,
-                placeholder = "Tìm kiếm chủ đề…",
-                onQueryChange = onSearchChange,
-                testTag = "admin_topic_search"
-            )
-        }
-
-        if (topics.isEmpty()) {
-            item(key = "topic_empty") {
-                CrudEmptyStateCard(message = "Không có chủ đề nào phù hợp.")
-            }
-        } else {
-            items(topics, key = { it.topic.id }) { item ->
-                Card(
-                    onClick = { onOpenTopicQuestions(item.topic.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_topic_card_${item.topic.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(
-                        1.dp,
-                        if (item.questionCount == 0) extended.warning.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TopicIconBadge(iconKey = item.topic.iconKey, size = 46.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.topic.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            if (item.questionCount == 0) {
-                                StatBadgePill(
-                                    text = "0 câu hỏi • Cần bổ sung",
-                                    containerColor = extended.warningContainer,
-                                    contentColor = extended.onWarningContainer,
-                                    icon = Icons.Rounded.WarningAmber
-                                )
-                            } else {
-                                Text(
-                                    text = "${item.questionCount} câu hỏi",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        CrudItemActionButtons(
-                            onEdit = { onEditTopic(item.topic) },
-                            onDelete = { onDeleteTopic(item.topic) },
-                            editContentDescription = "Sửa chủ đề",
-                            deleteContentDescription = "Xóa chủ đề",
-                            editTestTag = "admin_topic_edit_${item.topic.id}",
-                            deleteTestTag = "admin_topic_delete_${item.topic.id}"
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AdminTopicEditorSheet(
-    editorMode: CrudEditorMode<TopicEntity>,
-    onDismiss: () -> Unit,
-    onSave: (String, (String) -> Unit) -> Unit
-) {
-    if (!editorMode.isOpen) return
-    val editingTopic = editorMode.editingItemOrNull
-    var name by remember(editorMode) { mutableStateOf(editingTopic?.name ?: "") }
-    var errorMsg by remember(editorMode) { mutableStateOf<String?>(null) }
-
-    CrudEditorSheetScaffold(
-        title = if (editorMode.isEditing) "Chỉnh sửa chủ đề" else "Thêm chủ đề",
-        saveTestTag = "topic_editor_save_button",
-        onDismiss = onDismiss,
-        onSave = { onSave(name) { err -> errorMsg = err } }
-    ) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = {
-                name = it
-                errorMsg = null
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("topic_editor_name_input"),
-            label = { Text("Tên chủ đề") },
-            placeholder = { Text("Ví dụ: Văn học Việt Nam") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            isError = errorMsg != null,
-            supportingText = {
-                if (errorMsg != null) {
-                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error)
-                } else {
-                    Text("Tên chủ đề không được trùng với chủ đề đã có.")
-                }
-            }
-        )
-    }
-}
 
 @Composable
 fun AdminQuestionListScreen(
@@ -226,13 +86,13 @@ fun AdminQuestionListScreen(
         state.adminSelectedTopicFilterId,
         state.adminQuestionSearch
     ) {
-        val q = state.adminQuestionSearch.trim().lowercase()
+        val q = TextNormalizer.normalizeKey(state.adminQuestionSearch)
         state.questions.filter { question ->
             val topicMatches = state.adminSelectedTopicFilterId == null ||
                 question.topicId == state.adminSelectedTopicFilterId
             val textMatches = q.isEmpty() ||
-                question.content.lowercase().contains(q) ||
-                question.correctAnswerText().lowercase().contains(q)
+                TextNormalizer.normalizeKey(question.content).contains(q) ||
+                TextNormalizer.normalizeKey(question.correctAnswerText()).contains(q)
             topicMatches && textMatches
         }
     }
@@ -374,12 +234,22 @@ fun AdminQuestionEditorDialog(
 
     val extended = QuizArenaTheme.extended
     var topicMenuExpanded by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember(editor.isOpen, editor.editingQuestionId) { mutableStateOf(false) }
+    val initialSnapshot = remember(editor.isOpen, editor.editingQuestionId) {
+        editor.copy(errorMessage = null)
+    }
+    val hasUnsavedChanges = editor.copy(errorMessage = null) != initialSnapshot
+    val requestClose = {
+        if (hasUnsavedChanges) showDiscardConfirm = true else onDismiss()
+    }
     val selectedTopicName = topics.find { it.id == editor.topicId }?.name ?: "Chọn chủ đề"
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        BackHandler { requestClose() }
+
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -401,7 +271,7 @@ fun AdminQuestionEditorDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             TextButton(
-                                onClick = onDismiss,
+                                onClick = requestClose,
                                 modifier = Modifier.testTag("question_editor_cancel")
                             ) {
                                 Icon(
@@ -456,7 +326,7 @@ fun AdminQuestionEditorDialog(
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = topicMenuExpanded)
                             },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth()
                                 .testTag("question_editor_topic_dropdown"),
                             shape = RoundedCornerShape(14.dp)
@@ -562,6 +432,21 @@ fun AdminQuestionEditorDialog(
                     Spacer(Modifier.height(16.dp))
                 }
             }
+        }
+
+        if (showDiscardConfirm) {
+            ConfirmActionDialog(
+                title = "Bỏ thay đổi chưa lưu?",
+                message = "Nội dung câu hỏi bạn đang nhập sẽ bị mất nếu đóng bây giờ.",
+                confirmText = "Bỏ thay đổi",
+                dismissText = "Tiếp tục sửa",
+                isDestructive = true,
+                onConfirm = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                },
+                onDismiss = { showDiscardConfirm = false }
+            )
         }
     }
 }

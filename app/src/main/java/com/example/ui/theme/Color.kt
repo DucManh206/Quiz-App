@@ -83,3 +83,9 @@ val DarkWarning = Color(0xFFFFB86B)
 val DarkOnWarning = Color(0xFF4A2500)
 val DarkWarningContainer = Color(0xFF633300)
 val DarkOnWarningContainer = Color(0xFFFFE2C6)
+
+// Hero Banner Artwork Overlay Tokens
+val HeroScrimStart = Color(0xE6221A66)
+val HeroScrimMid = Color(0xC032278A)
+val HeroScrimEnd = Color(0x3332278A)
+val HeroKickerAccent = Color(0xFF8EF0E0)

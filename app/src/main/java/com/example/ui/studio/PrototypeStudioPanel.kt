@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +34,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -46,10 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import com.example.core.QuizConstants
 import com.example.ui.state.AppScreen
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.theme.DarkBackground
@@ -57,10 +61,12 @@ import com.example.ui.theme.DarkError
 import com.example.ui.theme.DarkPrimary
 import com.example.ui.theme.DarkPrimaryContainer
 import com.example.ui.theme.DarkSecondary
+import com.example.ui.theme.DarkSecondaryContainer
 import com.example.ui.theme.DarkSuccess
 import com.example.ui.theme.DarkSuccessContainer
 import com.example.ui.theme.DarkSurface
 import com.example.ui.theme.DarkSurfaceVariant
+import com.example.ui.theme.DarkTertiary
 import com.example.ui.theme.DarkWarning
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LightBackground
@@ -75,10 +81,13 @@ import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceVariant
 import com.example.ui.theme.LightTertiary
 import com.example.ui.theme.LightWarning
+import com.example.ui.theme.QuizArenaShapes
+import com.example.ui.theme.QuizArenaSpacing
 
 @Composable
 fun PrototypeStudioContent(
     state: QuizArenaUiState,
+    isDarkTheme: Boolean,
     initialTab: Int = 0,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSwitchToPlayer: () -> Unit,
@@ -121,12 +130,13 @@ fun PrototypeStudioContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(QuizArenaSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(QuizArenaSpacing.md)
         ) {
             if (selectedTab == 0) {
                 PrototypeControlsTab(
                     state = state,
+                    isDarkTheme = isDarkTheme,
                     onToggleDarkTheme = onToggleDarkTheme,
                     onSwitchToPlayer = onSwitchToPlayer,
                     onSwitchToAdmin = onSwitchToAdmin,
@@ -143,7 +153,7 @@ fun PrototypeStudioContent(
             } else {
                 DesignSpecsTab()
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(QuizArenaSpacing.md))
         }
     }
 }
@@ -152,6 +162,7 @@ fun PrototypeStudioContent(
 @Composable
 private fun PrototypeControlsTab(
     state: QuizArenaUiState,
+    isDarkTheme: Boolean,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSwitchToPlayer: () -> Unit,
     onSwitchToAdmin: () -> Unit,
@@ -165,11 +176,10 @@ private fun PrototypeControlsTab(
     onTriggerLoadError: () -> Unit,
     onTriggerConfirmDialog: () -> Unit
 ) {
-    // 1. Light / Dark Mode
     SpecSectionTitle("Giao diện (Light / Dark Mode)")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(
-            selected = !state.isDarkTheme,
+            selected = !isDarkTheme,
             onClick = { onToggleDarkTheme(false) },
             modifier = Modifier
                 .weight(1f)
@@ -178,7 +188,7 @@ private fun PrototypeControlsTab(
             leadingIcon = { Icon(Icons.Rounded.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) }
         )
         FilterChip(
-            selected = state.isDarkTheme,
+            selected = isDarkTheme,
             onClick = { onToggleDarkTheme(true) },
             modifier = Modifier
                 .weight(1f)
@@ -188,7 +198,6 @@ private fun PrototypeControlsTab(
         )
     }
 
-    // 2. Role Switch
     SpecSectionTitle("Chuyển nhanh vai trò")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(
@@ -211,10 +220,9 @@ private fun PrototypeControlsTab(
         )
     }
 
-    // 3. Jump to any of 11 screens
     SpecSectionTitle("Phân hệ Người chơi (7 màn hình)")
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         AppScreen.entries.filter { !it.isAdmin }.forEach { screen ->
@@ -229,7 +237,7 @@ private fun PrototypeControlsTab(
 
     SpecSectionTitle("Phân hệ Quản trị viên — Admin (4 màn hình)")
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         AppScreen.entries.filter { it.isAdmin }.forEach { screen ->
@@ -242,15 +250,14 @@ private fun PrototypeControlsTab(
         }
     }
 
-    // 4. Special test states
     SpecSectionTitle("Bật thử trạng thái đặc biệt")
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         AssistChip(onClick = onTriggerLoginError, label = { Text("Lỗi đăng nhập") })
         AssistChip(onClick = onTriggerRegisterSuccess, label = { Text("Vừa đăng ký xong") })
-        AssistChip(onClick = onTriggerLowTime, label = { Text("Sắp hết giờ ≤ 5s") })
+        AssistChip(onClick = onTriggerLowTime, label = { Text("Sắp hết giờ ≤ ${QuizConstants.LOW_TIME_THRESHOLD_SECONDS}s") })
         AssistChip(onClick = onTriggerSaveError, label = { Text("Lỗi lưu kết quả") })
         AssistChip(onClick = onTriggerEmptyHistory, label = { Text("Lịch sử rỗng") })
         AssistChip(onClick = onTriggerZeroQuestionTopic, label = { Text("Chủ đề 0 câu hỏi") })
@@ -261,9 +268,7 @@ private fun PrototypeControlsTab(
 
 private data class ColorTokenSpec(
     val role: String,
-    val lightHex: String,
     val lightColor: Color,
-    val darkHex: String,
     val darkColor: Color
 )
 
@@ -271,22 +276,21 @@ private data class ColorTokenSpec(
 private fun DesignSpecsTab() {
     val colorSpecs = remember {
         listOf(
-            ColorTokenSpec("Primary", "#4B3FC7", LightPrimary, "#C7BFFF", DarkPrimary),
-            ColorTokenSpec("PrimaryContainer", "#E8E4FF", LightPrimaryContainer, "#392E8C", DarkPrimaryContainer),
-            ColorTokenSpec("Secondary", "#006B61", LightSecondary, "#6DDAC9", DarkSecondary),
-            ColorTokenSpec("SecondaryContainer", "#C5F2EA", LightSecondaryContainer, "#005048", Color(0xFF005048)),
-            ColorTokenSpec("Tertiary", "#8A4B00", LightTertiary, "#FFB86B", DarkWarning),
-            ColorTokenSpec("Background", "#F6F6FC", LightBackground, "#11101C", DarkBackground),
-            ColorTokenSpec("Surface", "#FFFFFF", LightSurface, "#1A1927", DarkSurface),
-            ColorTokenSpec("SurfaceVariant", "#ECEBF5", LightSurfaceVariant, "#272638", DarkSurfaceVariant),
-            ColorTokenSpec("Error", "#BA1A1A", LightError, "#FFB4AB", DarkError),
-            ColorTokenSpec("Success", "#0E6F4E", LightSuccess, "#66DBA9", DarkSuccess),
-            ColorTokenSpec("SuccessContainer", "#D2F5E5", LightSuccessContainer, "#0B5339", DarkSuccessContainer),
-            ColorTokenSpec("Warning", "#994E00", LightWarning, "#FFB86B", DarkWarning)
+            ColorTokenSpec("Primary", LightPrimary, DarkPrimary),
+            ColorTokenSpec("PrimaryContainer", LightPrimaryContainer, DarkPrimaryContainer),
+            ColorTokenSpec("Secondary", LightSecondary, DarkSecondary),
+            ColorTokenSpec("SecondaryContainer", LightSecondaryContainer, DarkSecondaryContainer),
+            ColorTokenSpec("Tertiary", LightTertiary, DarkTertiary),
+            ColorTokenSpec("Background", LightBackground, DarkBackground),
+            ColorTokenSpec("Surface", LightSurface, DarkSurface),
+            ColorTokenSpec("SurfaceVariant", LightSurfaceVariant, DarkSurfaceVariant),
+            ColorTokenSpec("Error", LightError, DarkError),
+            ColorTokenSpec("Success", LightSuccess, DarkSuccess),
+            ColorTokenSpec("SuccessContainer", LightSuccessContainer, DarkSuccessContainer),
+            ColorTokenSpec("Warning", LightWarning, DarkWarning)
         )
     }
 
-    // 1. Color Palette
     SpecSectionTitle("1. Bảng màu Material 3 (Light / Dark Hex)")
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -294,7 +298,7 @@ private fun DesignSpecsTab() {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(QuizArenaSpacing.sm), verticalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs)) {
             colorSpecs.forEachIndexed { idx, spec ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -306,9 +310,9 @@ private fun DesignSpecsTab() {
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1.25f)
                     )
-                    SwatchChip(hex = spec.lightHex, color = spec.lightColor, modifier = Modifier.weight(1f))
+                    SwatchChip(hex = spec.lightColor.toHexLabel(), color = spec.lightColor, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(6.dp))
-                    SwatchChip(hex = spec.darkHex, color = spec.darkColor, modifier = Modifier.weight(1f))
+                    SwatchChip(hex = spec.darkColor.toHexLabel(), color = spec.darkColor, modifier = Modifier.weight(1f))
                 }
                 if (idx < colorSpecs.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -317,7 +321,6 @@ private fun DesignSpecsTab() {
         }
     }
 
-    // 2. Typography Scale
     SpecSectionTitle("2. Typography Scale (Be Vietnam Pro & JetBrains Mono)")
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -335,15 +338,16 @@ private fun DesignSpecsTab() {
         }
     }
 
-    // 3. Corner Radius
-    SpecSectionTitle("3. Bo góc (RoundedCornerShape)")
-    val radii = listOf(
-        "extraSmall • 8.dp" to 8.dp,
-        "small • 12.dp" to 12.dp,
-        "medium • 16.dp" to 16.dp,
-        "large • 22.dp" to 22.dp,
-        "extraLarge • 28.dp" to 28.dp
-    )
+    SpecSectionTitle("3. Bo góc (QuizArenaShapes)")
+    val radii = remember {
+        listOf(
+            "extraSmall" to QuizArenaShapes.extraSmall,
+            "small" to QuizArenaShapes.small,
+            "medium" to QuizArenaShapes.medium,
+            "large" to QuizArenaShapes.large,
+            "extraLarge" to QuizArenaShapes.extraLarge
+        )
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -351,7 +355,7 @@ private fun DesignSpecsTab() {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            radii.forEach { (label, radius) ->
+            radii.forEach { (label, shape) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -365,33 +369,34 @@ private fun DesignSpecsTab() {
                     Box(
                         modifier = Modifier
                             .size(width = 56.dp, height = 28.dp)
-                            .clip(RoundedCornerShape(radius))
+                            .clip(shape)
                             .background(MaterialTheme.colorScheme.primaryContainer)
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(radius))
+                            .border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
                     )
                 }
             }
         }
     }
 
-    // 4. Spacing Grid
-    SpecSectionTitle("4. Hệ thống khoảng cách (8.dp Grid)")
-    val spacings: List<Pair<String, Dp>> = listOf(
-        "xxs" to 4.dp,
-        "xs" to 8.dp,
-        "sm" to 12.dp,
-        "md" to 16.dp,
-        "lg" to 20.dp,
-        "xl" to 24.dp,
-        "xxl" to 32.dp
-    )
+    SpecSectionTitle("4. Hệ thống khoảng cách (QuizArenaSpacing)")
+    val spacings: List<Pair<String, Dp>> = remember {
+        listOf(
+            "xxs" to QuizArenaSpacing.xxs,
+            "xs" to QuizArenaSpacing.xs,
+            "sm" to QuizArenaSpacing.sm,
+            "md" to QuizArenaSpacing.md,
+            "lg" to QuizArenaSpacing.lg,
+            "xl" to QuizArenaSpacing.xl,
+            "xxl" to QuizArenaSpacing.xxl
+        )
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs)) {
             spacings.forEach { (name, dpVal) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -412,11 +417,10 @@ private fun DesignSpecsTab() {
         }
     }
 
-    // 5. Shared Components
     SpecSectionTitle("5. Thành phần Compose dùng chung")
     val components = listOf(
         "QuizArenaLogoMark" to "Huy hiệu logo chữ Q chuyển sắc Indigo → Teal",
-        "TopicIconBadge" to "Biểu tượng vector đặc trưng + màu nhấn riêng cho 6 chủ đề",
+        "TopicIconBadge" to "Biểu tượng vector đặc trưng + màu nhấn riêng cho chủ đề",
         "RoleBadge" to "Nhãn vai trò ADMIN (Primary) & NGƯỜI CHƠI (Secondary)",
         "RoundedSearchBar" to "Ô tìm kiếm bo tròn 28.dp kèm icon kính lúp và nút X",
         "StatBadgePill" to "Huy hiệu điểm % / cúp / cảnh báo 0 câu hỏi",
@@ -504,7 +508,7 @@ private fun TypeSpecRow(
     Column {
         Text(
             text = "Quiz Arena • $name",
-            style = style.copy(fontSize = style.fontSize.coerceAtMost(24.dp.value.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) })),
+            style = style.copy(fontSize = style.fontSize.coerceAtMost(TextUnit(24f, TextUnitType.Sp))),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
         )
@@ -516,6 +520,7 @@ private fun TypeSpecRow(
     }
 }
 
-private fun androidx.compose.ui.unit.TextUnit.coerceAtMost(max: androidx.compose.ui.unit.TextUnit): androidx.compose.ui.unit.TextUnit {
-    return if (this.value > max.value) max else this
-}
+private fun TextUnit.coerceAtMost(max: TextUnit): TextUnit =
+    if (this.value > max.value) max else this
+
+private fun Color.toHexLabel(): String = "#%06X".format(0xFFFFFF and this.toArgb())

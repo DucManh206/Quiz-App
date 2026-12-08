@@ -284,7 +284,10 @@ fun ConfirmActionDialog(
     )
 }
 
+private val dateTimeViFormatter = ThreadLocal.withInitial {
+    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("vi-VN"))
+}
+
 fun formatDateTimeVi(epochMillis: Long): String {
-    val formatter = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("vi", "VN"))
-    return formatter.format(Date(epochMillis))
+    return dateTimeViFormatter.get()?.format(Date(epochMillis)).orEmpty()
 }

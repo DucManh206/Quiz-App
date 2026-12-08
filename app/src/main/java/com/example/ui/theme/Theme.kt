@@ -146,11 +146,3 @@ fun QuizArenaTheme(
         )
     }
 }
-
-@Composable
-fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
-    QuizArenaTheme(darkTheme = darkTheme, content = content)
-}

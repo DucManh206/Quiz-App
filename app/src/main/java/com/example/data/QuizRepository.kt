@@ -5,18 +5,17 @@ import com.example.data.crud.QuestionCrudRepository
 import com.example.data.crud.TopicCrudRepository
 import com.example.data.crud.UserCrudRepository
 import com.example.data.local.QuizDao
+import com.example.data.local.QuizDatabase
 import com.example.data.local.QuizSeedInitializer
 
-/**
- * Facade tập trung các CRUD Repository theo từng thực thể.
- * Mọi màn hình và ViewModel truy cập thống nhất qua:
- *  - repository.topics    (TopicCrudRepository)
- *  - repository.questions (QuestionCrudRepository)
- *  - repository.users     (UserCrudRepository)
- *  - repository.attempts  (AttemptCrudRepository)
- */
-class QuizRepository(dao: QuizDao) {
-    private val seeder = QuizSeedInitializer(dao)
+class QuizRepository(
+    dao: QuizDao,
+    private val seeder: QuizSeedInitializer
+) {
+    constructor(database: QuizDatabase) : this(
+        dao = database.quizDao(),
+        seeder = QuizSeedInitializer(database, database.quizDao())
+    )
 
     val topics: TopicCrudRepository = TopicCrudRepository(dao)
     val questions: QuestionCrudRepository = QuestionCrudRepository(dao)

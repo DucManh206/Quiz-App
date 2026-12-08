@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,12 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.QuizConstants
+import com.example.core.TextNormalizer
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.UserRole
 import com.example.ui.components.RoleBadge
 import com.example.ui.components.RoundedSearchBar
 import com.example.ui.components.StatBadgePill
+import com.example.ui.components.crud.CrudEmptyStateCard
+import com.example.ui.components.crud.CrudItemActionButtons
 import com.example.ui.components.formatDateTimeVi
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.theme.QuizArenaTheme
@@ -61,10 +66,10 @@ fun AdminUserListScreen(
     modifier: Modifier = Modifier
 ) {
     val filteredUsers = remember(state.usersWithStats, state.adminUserSearch, state.adminUserRoleFilter) {
-        val q = state.adminUserSearch.trim().lowercase()
+        val q = TextNormalizer.normalizeKey(state.adminUserSearch)
         state.usersWithStats.filter { item ->
             val roleMatch = state.adminUserRoleFilter == null || item.user.role == state.adminUserRoleFilter
-            val nameMatch = q.isEmpty() || item.user.username.lowercase().contains(q)
+            val nameMatch = q.isEmpty() || TextNormalizer.normalizeKey(item.user.username).contains(q)
             roleMatch && nameMatch
         }
     }
@@ -108,92 +113,98 @@ fun AdminUserListScreen(
             }
         }
 
-        items(filteredUsers, key = { it.user.id }) { item ->
-            val isAdmin = item.user.role == UserRole.ADMIN
-            val isSelf = item.user.id == state.currentUser?.id
+        if (filteredUsers.isEmpty()) {
+            item(key = "user_empty") {
+                CrudEmptyStateCard(message = "Không có người dùng nào phù hợp.")
+            }
+        } else {
+            items(filteredUsers, key = { it.user.id }) { item ->
+                val isAdmin = item.user.role == UserRole.ADMIN
+                val isSelf = item.user.id == state.currentUser?.id
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_user_card_${item.user.username}"),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_user_card_${item.user.username}"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isAdmin) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.secondaryContainer
-                                ),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = item.user.username.take(1).uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (isAdmin) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isAdmin) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = item.user.username,
+                                    text = item.user.username.take(1).uppercase(),
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = if (isAdmin) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSecondaryContainer
                                 )
-                                RoleBadge(isAdmin = isAdmin)
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = "${item.attemptCount} lượt chơi • Điểm TB: ${item.averageScorePercent}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = item.user.username,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    RoleBadge(isAdmin = isAdmin)
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = "${item.attemptCount} lượt chơi • Điểm TB: ${item.averageScorePercent}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onViewUserHistory(item.user.id) },
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .testTag("admin_view_history_${item.user.username}"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp)
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Xem kết quả", style = MaterialTheme.typography.labelMedium)
+                            }
+
+                            CrudItemActionButtons(
+                                onDelete = { onRequestDeleteUser(item.user) },
+                                deleteContentDescription = "Xóa tài khoản",
+                                deleteEnabled = !isSelf,
+                                disabledDeleteHint = "Tài khoản hiện tại",
+                                deleteTestTag = "admin_delete_user_${item.user.username}"
                             )
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            onClick = { onViewUserHistory(item.user.id) },
-                            modifier = Modifier
-                                .height(40.dp)
-                                .testTag("admin_view_history_${item.user.username}"),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp)
-                        ) {
-                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Xem kết quả", style = MaterialTheme.typography.labelMedium)
-                        }
-
-                        com.example.ui.components.crud.CrudItemActionButtons(
-                            onDelete = { onRequestDeleteUser(item.user) },
-                            deleteContentDescription = "Xóa tài khoản",
-                            deleteEnabled = !isSelf,
-                            disabledDeleteHint = "Tài khoản hiện tại",
-                            deleteTestTag = "admin_delete_user_${item.user.username}"
-                        )
                     }
                 }
             }
@@ -258,14 +269,14 @@ fun AdminUserHistorySheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
+                        .heightIn(max = 340.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(attempts, key = { it.id }) { attempt ->
-                        val bg = if (attempt.scorePercent >= 80) extended.successContainer
+                        val bg = if (attempt.scorePercent >= QuizConstants.SCORE_HIGH_THRESHOLD) extended.successContainer
                         else MaterialTheme.colorScheme.primaryContainer
-                        val fg = if (attempt.scorePercent >= 80) extended.onSuccessContainer
+                        val fg = if (attempt.scorePercent >= QuizConstants.SCORE_HIGH_THRESHOLD) extended.onSuccessContainer
                         else MaterialTheme.colorScheme.onPrimaryContainer
 
                         Card(

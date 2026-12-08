@@ -1,16 +1,3 @@
 <resources>
     <string name="app_name">Quiz Arena</string>
-    <string name="app_tagline">Khám phá kiến thức qua những câu hỏi thú vị.</string>
-    <string name="login_title">Đăng nhập</string>
-    <string name="register_title">Tạo tài khoản</string>
-    <string name="register_subtitle">Lưu điểm số và theo dõi lịch sử làm bài của bạn.</string>
-    <string name="login_register_success_banner">Tạo tài khoản thành công! Bạn có thể đăng nhập ngay.</string>
-    <string name="login_error_invalid">Tên đăng nhập hoặc mật khẩu không đúng.</string>
-    <string name="hero_kicker">THỬ THÁCH KIẾN THỨC</string>
-    <string name="hero_title">Bạn biết được bao nhiêu?</string>
-    <string name="hero_desc">20 giây mỗi câu. Cố gắng đạt điểm tối đa!</string>
-    <string name="history_title">Lịch sử làm bài</string>
-    <string name="history_subtitle">Theo dõi kết quả của tài khoản này.</string>
-    <string name="admin_badge">ADMIN</string>
-    <string name="player_badge">NGƯỜI CHƠI</string>
 </resources>

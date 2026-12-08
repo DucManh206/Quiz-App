@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
         QuizAttemptEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class QuizDatabase : RoomDatabase() {
     abstract fun quizDao(): QuizDao

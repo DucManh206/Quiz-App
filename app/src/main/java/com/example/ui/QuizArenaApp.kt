@@ -3,13 +3,14 @@ package com.example.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -51,13 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.data.local.TopicEntity
+import com.example.BuildConfig
 import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.crud.CrudDeleteConfirmDialog
 import com.example.ui.screens.admin.AdminDashboardScreen
 import com.example.ui.screens.admin.AdminQuestionEditorDialog
 import com.example.ui.screens.admin.AdminQuestionListScreen
@@ -74,22 +78,25 @@ import com.example.ui.screens.player.QuizPlayScreen
 import com.example.ui.screens.player.QuizResultScreen
 import com.example.ui.screens.player.RegisterScreen
 import com.example.ui.state.AppScreen
+import com.example.ui.state.PendingResultDestination
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.studio.PrototypeStudioContent
 import com.example.ui.theme.QuizArenaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuizArenaApp(
-    viewModel: QuizArenaViewModel = viewModel()
-) {
+fun QuizArenaApp() {
+    val context = LocalContext.current
+    val viewModel: QuizArenaViewModel = viewModel(
+        factory = remember(context) { QuizArenaViewModel.factory(context) }
+    )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isDarkTheme = state.resolveDarkTheme(isSystemInDarkTheme())
+    val canAccessStudio = BuildConfig.DEBUG && state.isCurrentUserAdmin
 
-    // Compact mobile Prototype & Specs bottom sheet state (Admin only)
     var studioSheetOpen by remember { mutableStateOf(false) }
     var studioSheetInitialTab by remember { mutableIntStateOf(0) }
-    val canAccessStudio = state.isCurrentUserAdmin
 
     LaunchedEffect(canAccessStudio) {
         if (!canAccessStudio) {
@@ -105,7 +112,7 @@ fun QuizArenaApp(
         }
     }
 
-    QuizArenaTheme(darkTheme = state.isDarkTheme) {
+    QuizArenaTheme(darkTheme = isDarkTheme) {
         if (!state.isReady) {
             Box(
                 modifier = Modifier
@@ -125,8 +132,7 @@ fun QuizArenaApp(
         ) {
             val isExpandedLayout = maxWidth >= 780.dp
 
-            if (isExpandedLayout) {
-                // Wide / Tablet layout: show external Prototype & Design Specs panel only for Admin
+            if (isExpandedLayout && canAccessStudio) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -164,45 +170,65 @@ fun QuizArenaApp(
                         }
                     }
 
-                    if (canAccessStudio) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            shape = RoundedCornerShape(28.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            PrototypeStudioContent(
-                                state = state,
-                                initialTab = studioSheetInitialTab,
-                                onToggleDarkTheme = viewModel::toggleDarkTheme,
-                                onSwitchToPlayer = { viewModel.quickLoginAs("MinhAnh", false) },
-                                onSwitchToAdmin = { viewModel.quickLoginAs("admin", true) },
-                                onJumpToScreen = viewModel::jumpToScreen,
-                                onTriggerLoginError = viewModel::triggerLoginErrorPreview,
-                                onTriggerRegisterSuccess = viewModel::triggerRegisterSuccessBannerPreview,
-                                onTriggerLowTime = viewModel::triggerLowTimeQuizPreview,
-                                onTriggerSaveError = viewModel::triggerSaveErrorPreview,
-                                onTriggerEmptyHistory = viewModel::triggerEmptyHistoryPreview,
-                                onTriggerZeroQuestionTopic = viewModel::triggerZeroQuestionTopicPreview,
-                                onTriggerLoadError = viewModel::triggerTopicsLoadErrorPreview,
-                                onTriggerConfirmDialog = viewModel::triggerContextualConfirmDialog
-                            )
-                        }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        PrototypeStudioContent(
+                            state = state,
+                            isDarkTheme = isDarkTheme,
+                            initialTab = studioSheetInitialTab,
+                            onToggleDarkTheme = viewModel::toggleDarkTheme,
+                            onSwitchToPlayer = { viewModel.quickLoginAs("MinhAnh", false) },
+                            onSwitchToAdmin = { viewModel.quickLoginAs("admin", true) },
+                            onJumpToScreen = viewModel::jumpToScreen,
+                            onTriggerLoginError = viewModel::triggerLoginErrorPreview,
+                            onTriggerRegisterSuccess = viewModel::triggerRegisterSuccessBannerPreview,
+                            onTriggerLowTime = viewModel::triggerLowTimeQuizPreview,
+                            onTriggerSaveError = viewModel::triggerSaveErrorPreview,
+                            onTriggerEmptyHistory = viewModel::triggerEmptyHistoryPreview,
+                            onTriggerZeroQuestionTopic = viewModel::triggerZeroQuestionTopicPreview,
+                            onTriggerLoadError = viewModel::triggerTopicsLoadErrorPreview,
+                            onTriggerConfirmDialog = viewModel::triggerContextualConfirmDialog
+                        )
+                    }
+                }
+            } else if (isExpandedLayout) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Scaffold(
+                        modifier = Modifier
+                            .widthIn(max = 840.dp)
+                            .fillMaxSize(),
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) { innerPadding ->
+                        QuizArenaScreenRouter(
+                            state = state,
+                            viewModel = viewModel,
+                            modifier = Modifier.padding(innerPadding)
+                        )
                     }
                 }
             } else {
-                // Standard Android Phone layout: Prototype/Specs bar visible ONLY for Admin
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
                         if (canAccessStudio) {
                             CompactPrototypeTopStrip(
                                 state = state,
-                                onToggleDarkTheme = { viewModel.toggleDarkTheme(!state.isDarkTheme) },
+                                isDarkTheme = isDarkTheme,
+                                onToggleDarkTheme = { viewModel.toggleDarkTheme(!isDarkTheme) },
                                 onOpenControls = {
                                     studioSheetInitialTab = 0
                                     studioSheetOpen = true
@@ -234,6 +260,7 @@ fun QuizArenaApp(
                     ) {
                         PrototypeStudioContent(
                             state = state,
+                            isDarkTheme = isDarkTheme,
                             initialTab = studioSheetInitialTab,
                             onToggleDarkTheme = viewModel::toggleDarkTheme,
                             onSwitchToPlayer = {
@@ -287,7 +314,6 @@ fun QuizArenaApp(
             }
         }
 
-        // --- Shared CRUD Modals, Sheets & Confirmation Dialogs ---
         AdminTopicEditorSheet(
             editorMode = state.topicEditor,
             onDismiss = viewModel::closeTopicEditor,
@@ -309,12 +335,11 @@ fun QuizArenaApp(
                 user = viewingUser,
                 attempts = userAttempts,
                 onDismiss = viewModel::closeUserHistorySheet,
-                onDeleteAttempt = viewModel::deleteUserAttemptDirect
+                onDeleteAttempt = viewModel::requestDeleteAttempt
             )
         }
 
-        // Hộp thoại xác nhận xóa dùng chung cho toàn bộ thực thể CRUD
-        com.example.ui.components.crud.CrudDeleteConfirmDialog(
+        CrudDeleteConfirmDialog(
             request = state.pendingDelete,
             onConfirm = viewModel::confirmPendingDelete,
             onDismiss = viewModel::dismissPendingDelete
@@ -360,6 +385,7 @@ fun QuizArenaApp(
 @Composable
 private fun CompactPrototypeTopStrip(
     state: QuizArenaUiState,
+    isDarkTheme: Boolean,
     onToggleDarkTheme: () -> Unit,
     onOpenControls: () -> Unit,
     onOpenSpecs: () -> Unit
@@ -385,7 +411,7 @@ private fun CompactPrototypeTopStrip(
                         color = MaterialTheme.colorScheme.primary
                     ) {
                         Text(
-                            text = "Màn ${state.currentScreen.indexNumber}/11",
+                            text = "Màn ${state.currentScreen.indexNumber}/${AppScreen.entries.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -462,7 +488,7 @@ private fun CompactPrototypeTopStrip(
                             .testTag("quick_toggle_theme")
                     ) {
                         Icon(
-                            imageVector = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                             contentDescription = "Chuyển Light/Dark Mode",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -485,6 +511,7 @@ private fun QuizArenaScreenRouter(
         AdminShellScaffold(
             currentScreen = state.currentScreen,
             onSelectAdminTab = viewModel::openAdminSection,
+            onBackToDashboard = { viewModel.openAdminSection(AppScreen.AdminDashboard) },
             onExitToPlayer = viewModel::exitAdminToPlayer,
             modifier = modifier,
             floatingActionButton = {
@@ -551,6 +578,7 @@ private fun QuizArenaScreenRouter(
             when (screen) {
                 AppScreen.Login -> LoginScreen(
                     state = state,
+                    showDebugQuickLogin = BuildConfig.DEBUG,
                     onUsernameChange = viewModel::onLoginUsernameChange,
                     onPasswordChange = viewModel::onLoginPasswordChange,
                     onSubmitLogin = viewModel::submitLogin,
@@ -582,19 +610,23 @@ private fun QuizArenaScreenRouter(
                         onStartQuiz = { viewModel.startQuiz(it) }
                     )
                 }
-                AppScreen.QuizPlay -> QuizPlayScreen(
-                    playState = state.quizPlay,
-                    onRequestExit = viewModel::requestExitQuiz,
-                    onSelectOption = viewModel::selectAnswer,
-                    onNext = viewModel::nextQuestionOrFinish
-                )
+                AppScreen.QuizPlay -> {
+                    // Collected only while playing so 1s timer ticks do not recompose the entire app shell.
+                    val playState by viewModel.quizPlayState.collectAsStateWithLifecycle()
+                    QuizPlayScreen(
+                        playState = playState,
+                        onRequestExit = viewModel::requestExitQuiz,
+                        onSelectOption = viewModel::selectAnswer,
+                        onNext = viewModel::nextQuestionOrFinish
+                    )
+                }
                 AppScreen.QuizResult -> QuizResultScreen(
                     result = state.quizResult,
-                    onBack = { viewModel.attemptLeaveResult { viewModel.openHome() } },
+                    onBack = { viewModel.attemptLeaveResult(PendingResultDestination.Home) },
                     onRetrySave = viewModel::retrySaveResult,
-                    onPlayAgain = { tid -> viewModel.attemptLeaveResult { viewModel.startQuiz(tid) } },
-                    onOpenHistory = { viewModel.attemptLeaveResult { viewModel.openHistory() } },
-                    onChooseAnotherTopic = { viewModel.attemptLeaveResult { viewModel.openHome() } }
+                    onPlayAgain = { tid -> viewModel.attemptLeaveResult(PendingResultDestination.PlayAgain(tid)) },
+                    onOpenHistory = { viewModel.attemptLeaveResult(PendingResultDestination.History) },
+                    onChooseAnotherTopic = { viewModel.attemptLeaveResult(PendingResultDestination.Home) }
                 )
                 AppScreen.History -> HistoryScreen(
                     attempts = state.currentUserAttempts,
