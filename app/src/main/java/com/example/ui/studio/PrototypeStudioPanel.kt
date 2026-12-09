@@ -425,9 +425,9 @@ private fun DesignSpecsTab() {
         "RoundedSearchBar" to "Ô tìm kiếm bo tròn 28.dp kèm icon kính lúp và nút X",
         "StatBadgePill" to "Huy hiệu điểm % / cúp / cảnh báo 0 câu hỏi",
         "ConfirmActionDialog" to "Hộp thoại AlertDialog xác nhận thao tác xóa & thoát an toàn",
-        "AdminShellScaffold" to "Khung quản trị gồm TopBar + Badge ADMIN + NavigationBar 4 tab",
-        "AdminTopicEditorSheet" to "ModalBottomSheet Thêm/Sửa chủ đề kèm validate trùng tên",
-        "AdminQuestionEditorDialog" to "Màn hình soạn câu hỏi 4 đáp án A-D & chọn RadioButton đáp án đúng"
+        "AdminShellScaffold" to "Khung quản trị gồm TopBar + Badge ADMIN + NavigationBar 5 tab",
+        "TopicEditorSheet" to "ModalBottomSheet Thêm/Sửa chủ đề kèm chọn danh mục và validate trùng tên",
+        "QuestionComposerDialog" to "Trình soạn câu hỏi di động với tab Soạn thảo/Xem trước, nhập nhanh 5 dòng, xáo trộn đáp án và Lưu & thêm tiếp"
     )
     Card(
         modifier = Modifier.fillMaxWidth(),

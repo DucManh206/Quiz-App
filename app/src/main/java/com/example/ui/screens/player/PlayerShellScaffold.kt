@@ -35,8 +35,10 @@ import com.example.ui.state.PlayerTab
 @Composable
 fun PlayerShellScaffold(
     activeTab: PlayerTab,
+    selectedCategoryId: Long?,
     onSelectTab: (PlayerTab) -> Unit,
     onCreatePersonalCategory: () -> Unit,
+    onCreateTopicInSelectedCategory: (Long) -> Unit,
     onCreatePersonalTopic: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit
@@ -59,14 +61,25 @@ fun PlayerShellScaffold(
         floatingActionButton = {
             when (activeTab) {
                 PlayerTab.Categories -> {
-                    ExtendedFloatingActionButton(
-                        onClick = onCreatePersonalCategory,
-                        modifier = Modifier.testTag("player_fab_add_category"),
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text(stringResource(R.string.action_create_category), style = MaterialTheme.typography.labelLarge) }
-                    )
+                    if (selectedCategoryId != null) {
+                        ExtendedFloatingActionButton(
+                            onClick = { onCreateTopicInSelectedCategory(selectedCategoryId) },
+                            modifier = Modifier.testTag("player_fab_add_topic_in_category"),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text(stringResource(R.string.action_add_topic), style = MaterialTheme.typography.labelLarge) }
+                        )
+                    } else {
+                        ExtendedFloatingActionButton(
+                            onClick = onCreatePersonalCategory,
+                            modifier = Modifier.testTag("player_fab_add_category"),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text(stringResource(R.string.action_create_category), style = MaterialTheme.typography.labelLarge) }
+                        )
+                    }
                 }
                 PlayerTab.Library -> {
                     ExtendedFloatingActionButton(

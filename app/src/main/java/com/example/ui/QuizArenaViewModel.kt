@@ -18,6 +18,7 @@ import com.example.data.local.UserRole
 import com.example.ui.state.AnswerOutcome
 import com.example.ui.state.AppScreen
 import com.example.ui.state.PlayerTab
+import com.example.ui.state.QuestionDraftSnapshot
 import com.example.ui.state.QuestionEditorState
 import com.example.ui.state.QuizAnswerRecord
 import com.example.ui.state.QuizArenaUiState
@@ -889,7 +890,11 @@ class QuizArenaViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun openTopicEditor(topic: TopicEntity? = null, isPersonal: Boolean = false) {
+    fun openTopicEditor(
+        topic: TopicEntity? = null,
+        isPersonal: Boolean = false,
+        defaultCategoryId: Long? = null
+    ) {
         val state = _uiState.value
         if (!isPersonal && !state.isCurrentUserAdmin) return
         if (isPersonal && state.currentUser == null) return
@@ -898,13 +903,19 @@ class QuizArenaViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(
                 topicEditor = if (topic == null) CrudEditorMode.Create else CrudEditorMode.Edit(topic),
-                topicEditorIsPersonal = topic?.isPersonal ?: isPersonal
+                topicEditorIsPersonal = topic?.isPersonal ?: isPersonal,
+                topicEditorDefaultCategoryId = topic?.categoryId ?: defaultCategoryId
             )
         }
     }
 
     fun closeTopicEditor() {
-        _uiState.update { it.copy(topicEditor = CrudEditorMode.Closed) }
+        _uiState.update {
+            it.copy(
+                topicEditor = CrudEditorMode.Closed,
+                topicEditorDefaultCategoryId = null
+            )
+        }
     }
 
     fun saveTopic(name: String, iconKey: String, categoryId: Long?, onError: (String) -> Unit) {
@@ -938,7 +949,12 @@ class QuizArenaViewModel(application: Application) : AndroidViewModel(applicatio
             }
             when (result) {
                 is CrudResult.Success -> {
-                    _uiState.update { it.copy(topicEditor = CrudEditorMode.Closed) }
+                    _uiState.update {
+                        it.copy(
+                            topicEditor = CrudEditorMode.Closed,
+                            topicEditorDefaultCategoryId = null
+                        )
+                    }
                     result.message?.let { showToast(it) }
                 }
                 is CrudResult.ValidationError -> onError(result.message)
@@ -1030,12 +1046,162 @@ class QuizArenaViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateQuestionEditor(transform: (QuestionEditorState) -> QuestionEditorState) {
         _uiState.update {
-            it.copy(questionEditor = transform(it.questionEditor).copy(errorMessage = null))
+            it.copy(
+                questionEditor = transform(it.questionEditor).copy(
+                    errorMessage = null,
+                    showSavedNextBanner = false
+                )
+            )
         }
     }
 
-    fun saveQuestionFromEditor() {
+    fun shuffleQuestionEditorOptions() {
+        _uiState.update { state ->
+            val editor = state.questionEditor
+            val indexed = listOf(
+                0 to editor.optionA,
+                1 to editor.optionB,
+                2 to editor.optionC,
+                3 to editor.optionD
+            )
+            if (indexed.count { it.second.isNotBlank() } < 2) {
+                return@update state
+            }
+            var shuffled = indexed.shuffled()
+            if (shuffled.map { it.first } == listOf(0, 1, 2, 3)) {
+                shuffled = indexed.drop(1) + indexed.first()
+            }
+            val newCorrectIndex = editor.correctIndex?.let { oldCorrect ->
+                shuffled.indexOfFirst { it.first == oldCorrect }.takeIf { it >= 0 }
+            }
+            state.copy(
+                questionEditor = editor.copy(
+                    optionA = shuffled[0].second,
+                    optionB = shuffled[1].second,
+                    optionC = shuffled[2].second,
+                    optionD = shuffled[3].second,
+                    correctIndex = newCorrectIndex,
+                    errorMessage = null,
+                    showSavedNextBanner = false
+                )
+            )
+        }
+    }
+
+    private fun stashCurrentEditorDraft(
+        editor: QuestionEditorState,
+        allQuestions: List<QuestionEntity>
+    ): Pair<QuestionDraftSnapshot?, Map<Long, QuestionDraftSnapshot>> {
+        val snapshot = editor.toSnapshot()
+        var nextNewDraft = editor.newQuestionDraft
+        val nextEditedDrafts = editor.editedDrafts.toMutableMap()
+        if (editor.editingQuestionId == 0L) {
+            nextNewDraft = if (snapshot.hasContent) snapshot else null
+        } else {
+            val original = allQuestions.find { it.id == editor.editingQuestionId }
+            if (original != null && !snapshot.matches(original)) {
+                nextEditedDrafts[editor.editingQuestionId] = snapshot
+            } else {
+                nextEditedDrafts.remove(editor.editingQuestionId)
+            }
+        }
+        return nextNewDraft to nextEditedDrafts
+    }
+
+    fun switchEditorTopic(newTopicId: Long) {
+        _uiState.update { state ->
+            val editor = state.questionEditor
+            if (editor.topicId == newTopicId) return@update state
+            val targetTopic = state.topics.find { it.id == newTopicId }
+            val allowed = state.isCurrentUserAdmin ||
+                (state.currentUser != null && targetTopic?.ownerUserId == state.currentUser.id)
+            if (!allowed) return@update state
+
+            if (editor.editingQuestionId > 0L) {
+                val (stashedNew, stashedEdits) = stashCurrentEditorDraft(editor, state.questions)
+                val targetDraft = stashedNew ?: QuestionDraftSnapshot()
+                state.copy(
+                    questionEditor = editor.copy(
+                        topicId = newTopicId,
+                        editingQuestionId = 0L,
+                        content = targetDraft.content,
+                        optionA = targetDraft.optionA,
+                        optionB = targetDraft.optionB,
+                        optionC = targetDraft.optionC,
+                        optionD = targetDraft.optionD,
+                        correctIndex = targetDraft.correctIndex,
+                        newQuestionDraft = null,
+                        editedDrafts = stashedEdits,
+                        errorMessage = null,
+                        showSavedNextBanner = false
+                    )
+                )
+            } else {
+                state.copy(
+                    questionEditor = editor.copy(
+                        topicId = newTopicId,
+                        errorMessage = null,
+                        showSavedNextBanner = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun switchToQuestionInEditor(question: QuestionEntity) {
+        _uiState.update { state ->
+            val editor = state.questionEditor
+            if (editor.editingQuestionId == question.id) return@update state
+            val (stashedNew, stashedEdits) = stashCurrentEditorDraft(editor, state.questions)
+            val savedDraft = stashedEdits[question.id]
+            state.copy(
+                questionEditor = editor.copy(
+                    editingQuestionId = question.id,
+                    topicId = question.topicId,
+                    content = savedDraft?.content ?: question.content,
+                    optionA = savedDraft?.optionA ?: question.optionA,
+                    optionB = savedDraft?.optionB ?: question.optionB,
+                    optionC = savedDraft?.optionC ?: question.optionC,
+                    optionD = savedDraft?.optionD ?: question.optionD,
+                    correctIndex = savedDraft?.correctIndex ?: question.correctIndex,
+                    newQuestionDraft = stashedNew,
+                    editedDrafts = stashedEdits,
+                    errorMessage = null,
+                    showSavedNextBanner = false,
+                    lastSavedWasUpdate = false
+                )
+            )
+        }
+    }
+
+    fun switchToNewQuestionInEditor() {
+        _uiState.update { state ->
+            val editor = state.questionEditor
+            if (editor.editingQuestionId == 0L) return@update state
+            val (stashedNew, stashedEdits) = stashCurrentEditorDraft(editor, state.questions)
+            val restored = stashedNew ?: QuestionDraftSnapshot()
+            state.copy(
+                questionEditor = editor.copy(
+                    editingQuestionId = 0L,
+                    content = restored.content,
+                    optionA = restored.optionA,
+                    optionB = restored.optionB,
+                    optionC = restored.optionC,
+                    optionD = restored.optionD,
+                    correctIndex = restored.correctIndex,
+                    newQuestionDraft = null,
+                    editedDrafts = stashedEdits,
+                    errorMessage = null,
+                    showSavedNextBanner = false,
+                    lastSavedWasUpdate = false
+                )
+            )
+        }
+    }
+
+    fun saveQuestionFromEditor(addAnother: Boolean = false, keepOpen: Boolean = false) {
         val editor = _uiState.value.questionEditor
+        if (editor.isSaving) return
         val entity = QuestionEntity(
             id = editor.editingQuestionId,
             topicId = editor.topicId,
@@ -1046,22 +1212,82 @@ class QuizArenaViewModel(application: Application) : AndroidViewModel(applicatio
             optionD = editor.optionD,
             correctIndex = editor.correctIndex ?: -1
         )
+        _uiState.update { it.copy(questionEditor = editor.copy(isSaving = true, errorMessage = null)) }
         viewModelScope.launch {
-            val result = if (entity.id == 0L) {
+            val isNew = entity.id == 0L
+            val result = if (isNew) {
                 repository.questions.create(entity)
             } else {
                 repository.questions.update(entity)
             }
             when (result) {
                 is CrudResult.Success -> {
-                    _uiState.update { it.copy(questionEditor = QuestionEditorState(isOpen = false)) }
-                    result.message?.let { showToast(it) }
+                    val cleanedEdits = editor.editedDrafts - entity.id
+                    val nextCount = if (isNew) editor.createdCountInSession + 1 else editor.createdCountInSession
+                    if (addAnother) {
+                        val restoredNew = if (isNew) QuestionDraftSnapshot() else (editor.newQuestionDraft ?: QuestionDraftSnapshot())
+                        _uiState.update {
+                            it.copy(
+                                questionEditor = QuestionEditorState(
+                                    isOpen = true,
+                                    editingQuestionId = 0L,
+                                    topicId = editor.topicId,
+                                    lockTopicSelection = editor.lockTopicSelection,
+                                    content = restoredNew.content,
+                                    optionA = restoredNew.optionA,
+                                    optionB = restoredNew.optionB,
+                                    optionC = restoredNew.optionC,
+                                    optionD = restoredNew.optionD,
+                                    correctIndex = restoredNew.correctIndex,
+                                    errorMessage = null,
+                                    showSavedNextBanner = true,
+                                    lastSavedWasUpdate = !isNew,
+                                    createdCountInSession = nextCount,
+                                    isSaving = false,
+                                    newQuestionDraft = null,
+                                    editedDrafts = cleanedEdits
+                                )
+                            )
+                        }
+                    } else if (keepOpen && !isNew) {
+                        _uiState.update {
+                            it.copy(
+                                questionEditor = editor.copy(
+                                    isSaving = false,
+                                    errorMessage = null,
+                                    showSavedNextBanner = true,
+                                    lastSavedWasUpdate = true,
+                                    editedDrafts = cleanedEdits
+                                )
+                            )
+                        }
+                        result.message?.let { showToast(it) }
+                    } else {
+                        _uiState.update { it.copy(questionEditor = QuestionEditorState(isOpen = false)) }
+                        result.message?.let { showToast(it) }
+                    }
                 }
                 is CrudResult.ValidationError -> {
-                    _uiState.update { it.copy(questionEditor = editor.copy(errorMessage = result.message)) }
+                    _uiState.update {
+                        it.copy(
+                            questionEditor = editor.copy(
+                                isSaving = false,
+                                errorMessage = result.message,
+                                showSavedNextBanner = false
+                            )
+                        )
+                    }
                 }
                 is CrudResult.Failure -> {
-                    _uiState.update { it.copy(questionEditor = editor.copy(errorMessage = result.message)) }
+                    _uiState.update {
+                        it.copy(
+                            questionEditor = editor.copy(
+                                isSaving = false,
+                                errorMessage = result.message,
+                                showSavedNextBanner = false
+                            )
+                        )
+                    }
                 }
             }
         }

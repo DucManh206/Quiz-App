@@ -23,6 +23,11 @@ object QuizConstants {
     const val RANK_MASTER_MIN_AVG = 70
     const val RANK_SCHOLAR_MIN_AVG = 50
 
+    const val QUESTION_OPTION_COUNT = 4
+    const val QUESTION_CONTENT_MAX_LENGTH = 240
+    const val QUESTION_OPTION_MAX_LENGTH = 100
+    val QUESTION_OPTION_LETTERS = listOf("A", "B", "C", "D")
+
     fun calculateScorePercent(correctCount: Int, totalQuestions: Int): Int {
         if (totalQuestions <= 0) return 0
         return ((correctCount * 100.0) / totalQuestions).roundToInt().coerceIn(0, 100)

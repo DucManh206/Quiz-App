@@ -1,0 +1,6 @@
+{
+  "summary":  "Kế hoạch cập nhật cho Quiz Arena: bổ sung bảng Room Quiz Categories và CategoryCrudRepository dùng chung, mở rộng tính năng tạo chủ đề & câu hỏi cá nhân cho Người chơi, đồng thời nâng cấp giao diện Trang chủ và thẻ Danh mục/Chủ đề cuốn hút, sinh động hơn.",
+  "updatedAt":  "2026-12-08T10:48:57.948834398Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

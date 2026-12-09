@@ -230,7 +230,11 @@ fun CategoriesTabScreen(
                     EmptyTabCard(
                         icon = Icons.Rounded.FolderSpecial,
                         title = stringResource(R.string.categories_topics_empty_title),
-                        subtitle = stringResource(R.string.categories_topics_empty_subtitle)
+                        subtitle = if (selectedCategory.category.isPersonal) {
+                            stringResource(R.string.categories_topics_empty_subtitle_personal)
+                        } else {
+                            stringResource(R.string.categories_topics_empty_subtitle)
+                        }
                     )
                 }
             } else {
@@ -280,9 +284,7 @@ fun CategoriesTabScreen(
                     EmptyTabCard(
                         icon = Icons.Rounded.FolderSpecial,
                         title = stringResource(R.string.categories_empty_title),
-                        subtitle = stringResource(R.string.categories_empty_subtitle),
-                        ctaLabel = stringResource(R.string.action_create_category),
-                        onCtaClick = onCreatePersonalCategory
+                        subtitle = stringResource(R.string.categories_empty_subtitle)
                     )
                 }
             } else {
@@ -332,7 +334,8 @@ private fun CategoryGridTile(
             .testTag("category_grid_tile_${item.category.id}"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
     ) {
         Box(
             modifier = Modifier
@@ -509,36 +512,18 @@ fun MyLibraryTabScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(QuizArenaSpacing.xs)
+                    FilledTonalButton(
+                        onClick = onCreatePersonalCategory,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("library_create_category_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = QuizArenaSpacing.sm)
                     ) {
-                        Button(
-                            onClick = onCreatePersonalTopic,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .testTag("library_create_topic_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = QuizArenaSpacing.sm)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(QuizArenaSpacing.xxs))
-                            Text(stringResource(R.string.action_create_topic), style = MaterialTheme.typography.labelLarge)
-                        }
-                        FilledTonalButton(
-                            onClick = onCreatePersonalCategory,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .testTag("library_create_category_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = QuizArenaSpacing.sm)
-                        ) {
-                            Icon(Icons.Rounded.FolderSpecial, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(QuizArenaSpacing.xxs))
-                            Text(stringResource(R.string.action_create_category), style = MaterialTheme.typography.labelLarge)
-                        }
+                        Icon(Icons.Rounded.FolderSpecial, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(QuizArenaSpacing.xs))
+                        Text(stringResource(R.string.action_create_category), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -557,9 +542,7 @@ fun MyLibraryTabScreen(
                 EmptyTabCard(
                     icon = Icons.Rounded.AutoAwesome,
                     title = stringResource(R.string.library_empty_title),
-                    subtitle = stringResource(R.string.library_empty_subtitle),
-                    ctaLabel = stringResource(R.string.library_create_first_cta),
-                    onCtaClick = onCreatePersonalTopic
+                    subtitle = stringResource(R.string.library_empty_subtitle)
                 )
             }
         } else {
@@ -634,7 +617,8 @@ private fun PersonalTopicStudioCard(
             .testTag("personal_topic_card_${item.topic.id}"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -949,7 +933,8 @@ fun ProfileTabScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 1.5.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                shadowElevation = 1.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Dark mode toggle row
@@ -1075,7 +1060,8 @@ private fun ProfileMetricCard(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.5.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shadowElevation = 1.dp
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1129,6 +1115,7 @@ private fun ProfileAttemptRowCard(
             .testTag("profile_attempt_${attempt.id}"),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 1.dp
     ) {
         Row(
@@ -1223,6 +1210,7 @@ private fun EmptyTabCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 1.dp
     ) {
         Column(

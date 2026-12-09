@@ -12,44 +12,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,8 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.core.TextNormalizer
 import com.example.data.local.QuestionEntity
@@ -70,8 +48,6 @@ import com.example.ui.components.StatBadgePill
 import com.example.ui.components.TopicIconBadge
 import com.example.ui.components.crud.CrudEmptyStateCard
 import com.example.ui.components.crud.CrudItemActionButtons
-import com.example.ui.components.crud.CrudValidationBanner
-import com.example.ui.state.QuestionEditorState
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.theme.CategoryColorPalettes
 import com.example.ui.theme.QuizArenaSpacing
@@ -527,236 +503,6 @@ fun AdminQuestionListScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AdminQuestionEditorDialog(
-    editor: QuestionEditorState,
-    topics: List<TopicEntity>,
-    onUpdate: ((QuestionEditorState) -> QuestionEditorState) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit
-) {
-    if (!editor.isOpen) return
-
-    val extended = QuizArenaTheme.extended
-    var topicMenuExpanded by remember(editor.isOpen, editor.topicId) { mutableStateOf(false) }
-    val selectedTopicName = topics.find { it.id == editor.topicId }?.name
-        ?: stringResource(R.string.admin_editor_select_topic)
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.testTag("question_editor_cancel")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = stringResource(R.string.admin_editor_cancel),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.admin_editor_cancel))
-                            }
-                            Text(
-                                text = stringResource(
-                                    if (editor.editingQuestionId == 0L) R.string.admin_editor_add_question_title
-                                    else R.string.admin_editor_edit_question_title
-                                ),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Button(
-                                onClick = onSave,
-                                modifier = Modifier.testTag("question_editor_save"),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                            ) {
-                                Text(stringResource(R.string.admin_editor_save))
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .imePadding()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    CrudValidationBanner(
-                        errorMessage = editor.errorMessage,
-                        testTag = "question_editor_error"
-                    )
-
-                    if (editor.lockTopicSelection) {
-                        OutlinedTextField(
-                            value = selectedTopicName,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = false,
-                            label = { Text(stringResource(R.string.admin_editor_your_topic)) },
-                            trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = stringResource(R.string.admin_editor_topic_locked_cd),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("question_editor_topic_locked"),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                    } else {
-                        ExposedDropdownMenuBox(
-                            expanded = topicMenuExpanded,
-                            onExpandedChange = { topicMenuExpanded = it }
-                        ) {
-                            OutlinedTextField(
-                                value = selectedTopicName,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(stringResource(R.string.admin_kpi_topics)) },
-                                trailingIcon = {
-                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = topicMenuExpanded)
-                                },
-                                modifier = Modifier
-                                    .menuAnchor()
-                                    .fillMaxWidth()
-                                    .testTag("question_editor_topic_dropdown"),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            ExposedDropdownMenu(
-                                expanded = topicMenuExpanded,
-                                onDismissRequest = { topicMenuExpanded = false }
-                            ) {
-                                topics.forEach { topic ->
-                                    DropdownMenuItem(
-                                        text = { Text(topic.name) },
-                                        onClick = {
-                                            onUpdate { it.copy(topicId = topic.id) }
-                                            topicMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = editor.content,
-                        onValueChange = { value -> onUpdate { it.copy(content = value) } },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("question_editor_content"),
-                        label = { Text(stringResource(R.string.admin_editor_question_content_label)) },
-                        placeholder = { Text(stringResource(R.string.admin_editor_question_content_placeholder)) },
-                        minLines = 3,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-
-                    Text(
-                        text = stringResource(R.string.admin_editor_options_hint),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-
-                    val rows = listOf(
-                        Triple(0, "A", editor.optionA),
-                        Triple(1, "B", editor.optionB),
-                        Triple(2, "C", editor.optionC),
-                        Triple(3, "D", editor.optionD)
-                    )
-                    rows.forEach { (index, letter, value) ->
-                        val isCorrect = editor.correctIndex == index
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isCorrect) {
-                                extended.successContainer.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            border = BorderStroke(
-                                width = if (isCorrect) 1.5.dp else 1.dp,
-                                color = if (isCorrect) extended.success else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = isCorrect,
-                                    onClick = { onUpdate { it.copy(correctIndex = index) } },
-                                    modifier = Modifier.testTag("question_editor_radio_$index"),
-                                    colors = RadioButtonDefaults.colors(selectedColor = extended.success)
-                                )
-                                OutlinedTextField(
-                                    value = value,
-                                    onValueChange = { text ->
-                                        onUpdate {
-                                            when (index) {
-                                                0 -> it.copy(optionA = text)
-                                                1 -> it.copy(optionB = text)
-                                                2 -> it.copy(optionC = text)
-                                                else -> it.copy(optionD = text)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("question_editor_option_$index"),
-                                    label = { Text(stringResource(R.string.admin_editor_option_label, letter)) },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                if (isCorrect) {
-                                    Spacer(Modifier.width(6.dp))
-                                    StatBadgePill(
-                                        text = stringResource(R.string.admin_editor_option_correct_badge),
-                                        containerColor = extended.success,
-                                        contentColor = extended.onSuccess
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
                 }
             }
         }

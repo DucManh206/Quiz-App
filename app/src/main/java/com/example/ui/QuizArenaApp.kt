@@ -64,10 +64,10 @@ import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.crud.CategoryEditorSheet
 import com.example.ui.components.crud.CrudDeleteConfirmDialog
 import com.example.ui.components.crud.PlayerCategoriesManagerSheet
+import com.example.ui.components.crud.QuestionComposerOverlay
 import com.example.ui.components.crud.TopicEditorSheet
 import com.example.ui.screens.admin.AdminCategoryListScreen
 import com.example.ui.screens.admin.AdminDashboardScreen
-import com.example.ui.screens.admin.AdminQuestionEditorDialog
 import com.example.ui.screens.admin.AdminQuestionListScreen
 import com.example.ui.screens.admin.AdminShellScaffold
 import com.example.ui.screens.admin.AdminTopicListScreen
@@ -315,6 +315,33 @@ fun QuizArenaApp(
                     }
                 }
             }
+            // Full-screen Edge-to-Edge Question Composer Overlay (zero Dialog inset clipping)
+            if (state.questionEditor.isOpen) {
+                val composerTopics = if (state.isCurrentUserAdmin) {
+                    state.topicsWithStats
+                } else {
+                    state.playerOwnedTopicsWithStats
+                }
+                val topicQuestions = remember(state.questions, state.questionEditor.topicId) {
+                    state.questions
+                        .filter { it.topicId == state.questionEditor.topicId }
+                        .sortedBy { it.id }
+                }
+                QuestionComposerOverlay(
+                    editor = state.questionEditor,
+                    topicsWithStats = composerTopics,
+                    topicQuestions = topicQuestions,
+                    allQuestions = state.questions,
+                    onUpdate = viewModel::updateQuestionEditor,
+                    onSwitchTopic = viewModel::switchEditorTopic,
+                    onSelectExistingQuestion = viewModel::switchToQuestionInEditor,
+                    onSelectNewQuestion = viewModel::switchToNewQuestionInEditor,
+                    onShuffleOptions = viewModel::shuffleQuestionEditorOptions,
+                    onDismiss = viewModel::closeQuestionEditor,
+                    onSave = viewModel::saveQuestionFromEditor,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // --- Shared CRUD Modals, Sheets & Confirmation Dialogs ---
@@ -343,6 +370,7 @@ fun QuizArenaApp(
             } else {
                 state.systemCategories
             },
+            defaultCategoryId = state.topicEditorDefaultCategoryId,
             onDismiss = viewModel::closeTopicEditor,
             onSave = viewModel::saveTopic
         )
@@ -364,14 +392,6 @@ fun QuizArenaApp(
                 viewModel.openCategoryEditor(category = cat, isPersonal = true)
             },
             onDeleteCategory = viewModel::requestDeleteCategory
-        )
-
-        AdminQuestionEditorDialog(
-            editor = state.questionEditor,
-            topics = state.topics,
-            onUpdate = viewModel::updateQuestionEditor,
-            onDismiss = viewModel::closeQuestionEditor,
-            onSave = viewModel::saveQuestionFromEditor
         )
 
         val viewingUser = state.users.find { it.id == state.viewingUserHistoryId }
@@ -667,8 +687,16 @@ private fun QuizArenaScreenRouter(
                 )
                 AppScreen.ListQuiz -> PlayerShellScaffold(
                     activeTab = state.activePlayerTab,
+                    selectedCategoryId = state.selectedHomeCategoryId,
                     onSelectTab = viewModel::selectPlayerTab,
                     onCreatePersonalCategory = { viewModel.openCategoryEditor(category = null, isPersonal = true) },
+                    onCreateTopicInSelectedCategory = { categoryId ->
+                        viewModel.openTopicEditor(
+                            topic = null,
+                            isPersonal = true,
+                            defaultCategoryId = categoryId
+                        )
+                    },
                     onCreatePersonalTopic = { viewModel.openTopicEditor(topic = null, isPersonal = true) }
                 ) { tabPadding ->
                     Crossfade(

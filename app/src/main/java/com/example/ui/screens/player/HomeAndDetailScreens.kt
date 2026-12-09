@@ -220,21 +220,23 @@ fun ExploreTabScreen(
                             Text(stringResource(R.string.action_admin), style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    FilledTonalIconButton(
-                        onClick = { onToggleDarkTheme(!state.isDarkTheme) },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("home_theme_toggle_button"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = stringResource(R.string.action_toggle_theme),
-                            modifier = Modifier.size(20.dp)
-                        )
+                    if (!state.isCurrentUserAdmin) {
+                        FilledTonalIconButton(
+                            onClick = { onToggleDarkTheme(!state.isDarkTheme) },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("home_theme_toggle_button"),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = stringResource(R.string.action_toggle_theme),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -343,7 +345,8 @@ fun ExploreTabScreen(
                     .testTag("home_personal_stats_strip"),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                shadowElevation = 1.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -636,7 +639,8 @@ private fun FeaturedTopicCarouselCard(
             .testTag("featured_topic_${item.topic.id}"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -725,7 +729,8 @@ fun CleanTopicListCard(
             .testTag("topic_card_${item.topic.id}"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1106,6 +1111,7 @@ private fun DetailMetricChip(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 1.dp
     ) {
         Row(

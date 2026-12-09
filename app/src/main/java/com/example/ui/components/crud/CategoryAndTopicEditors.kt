@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -123,7 +125,7 @@ fun CategoryEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(430.dp)
+                .heightIn(max = 430.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -324,6 +326,7 @@ fun TopicEditorSheet(
     editorMode: CrudEditorMode<TopicEntity>,
     isPersonal: Boolean,
     availableCategories: List<QuizCategoryEntity>,
+    defaultCategoryId: Long? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, iconKey: String, categoryId: Long?, onError: (String) -> Unit) -> Unit
 ) {
@@ -334,8 +337,8 @@ fun TopicEditorSheet(
 
     var name by remember(editorMode) { mutableStateOf(editing?.name ?: "") }
     var iconKey by remember(editorMode) { mutableStateOf(editing?.iconKey ?: "general") }
-    var selectedCategoryId by remember(editorMode) {
-        mutableStateOf(editing?.categoryId ?: availableCategories.firstOrNull()?.id)
+    var selectedCategoryId by remember(editorMode, defaultCategoryId) {
+        mutableStateOf(editing?.categoryId ?: defaultCategoryId ?: availableCategories.firstOrNull()?.id)
     }
     var categoryExpanded by remember { mutableStateOf(false) }
     var errorMsg by remember(editorMode) { mutableStateOf<String?>(null) }
@@ -563,6 +566,7 @@ fun PlayerCategoriesManagerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

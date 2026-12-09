@@ -110,6 +110,31 @@ data class QuizResultState(
     val saveStatus: SaveResultStatus = SaveResultStatus.SAVED
 )
 
+data class QuestionDraftSnapshot(
+    val content: String = "",
+    val optionA: String = "",
+    val optionB: String = "",
+    val optionC: String = "",
+    val optionD: String = "",
+    val correctIndex: Int? = null
+) {
+    val hasContent: Boolean
+        get() = content.isNotBlank() ||
+            optionA.isNotBlank() ||
+            optionB.isNotBlank() ||
+            optionC.isNotBlank() ||
+            optionD.isNotBlank() ||
+            correctIndex != null
+
+    fun matches(question: QuestionEntity): Boolean =
+        content == question.content &&
+            optionA == question.optionA &&
+            optionB == question.optionB &&
+            optionC == question.optionC &&
+            optionD == question.optionD &&
+            correctIndex == question.correctIndex
+}
+
 data class QuestionEditorState(
     val isOpen: Boolean = false,
     val editingQuestionId: Long = 0L,
@@ -121,8 +146,50 @@ data class QuestionEditorState(
     val optionC: String = "",
     val optionD: String = "",
     val correctIndex: Int? = null,
-    val errorMessage: String? = null
-)
+    val errorMessage: String? = null,
+    val showSavedNextBanner: Boolean = false,
+    val lastSavedWasUpdate: Boolean = false,
+    val createdCountInSession: Int = 0,
+    val isSaving: Boolean = false,
+    val newQuestionDraft: QuestionDraftSnapshot? = null,
+    val editedDrafts: Map<Long, QuestionDraftSnapshot> = emptyMap()
+) {
+    val isEditingExisting: Boolean get() = editingQuestionId > 0L
+
+    fun toSnapshot(): QuestionDraftSnapshot = QuestionDraftSnapshot(
+        content = content,
+        optionA = optionA,
+        optionB = optionB,
+        optionC = optionC,
+        optionD = optionD,
+        correctIndex = correctIndex
+    )
+
+    fun isCurrentDirty(allQuestions: List<QuestionEntity>): Boolean {
+        val current = toSnapshot()
+        return if (editingQuestionId == 0L) {
+            current.hasContent
+        } else {
+            val existing = allQuestions.find { it.id == editingQuestionId }
+            existing != null && !current.matches(existing)
+        }
+    }
+
+    fun hasAnyUnsavedDrafts(allQuestions: List<QuestionEntity>): Boolean {
+        if (isCurrentDirty(allQuestions)) return true
+        if (editingQuestionId != 0L && newQuestionDraft?.hasContent == true) return true
+        return editedDrafts.any { (qid, draft) ->
+            if (qid == editingQuestionId) false
+            else {
+                val existing = allQuestions.find { it.id == qid }
+                existing != null && !draft.matches(existing)
+            }
+        }
+    }
+
+    val hasUnsavedInput: Boolean
+        get() = toSnapshot().hasContent
+}
 
 data class QuizArenaUiState(
     val isReady: Boolean = false,
@@ -180,6 +247,7 @@ data class QuizArenaUiState(
     val categoryEditorIsPersonal: Boolean = false,
     val topicEditor: CrudEditorMode<TopicEntity> = CrudEditorMode.Closed,
     val topicEditorIsPersonal: Boolean = false,
+    val topicEditorDefaultCategoryId: Long? = null,
     val questionEditor: QuestionEditorState = QuestionEditorState(),
     val viewingUserHistoryId: Long? = null,
 
