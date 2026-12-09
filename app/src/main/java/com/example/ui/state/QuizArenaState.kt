@@ -1,14 +1,21 @@
 package com.example.ui.state
 
-import com.example.core.QuizConstants
 import com.example.core.crud.CrudDeleteRequest
 import com.example.core.crud.CrudEditorMode
+import com.example.data.local.CategoryTopicCrossRef
 import com.example.data.local.QuestionEntity
 import com.example.data.local.QuizAttemptEntity
+import com.example.data.local.QuizCategoryEntity
 import com.example.data.local.TopicEntity
-import com.example.data.local.TopicIconKeys
 import com.example.data.local.UserEntity
 import com.example.data.local.UserRole
+
+enum class PlayerTab(val label: String) {
+    Explore("Khám phá"),
+    Categories("Danh mục"),
+    Library("Của tôi"),
+    Profile("Hồ sơ")
+}
 
 enum class AppScreen(val indexNumber: Int, val label: String, val isAdmin: Boolean) {
     Login(1, "Đăng nhập", false),
@@ -19,9 +26,10 @@ enum class AppScreen(val indexNumber: Int, val label: String, val isAdmin: Boole
     QuizResult(6, "Kết quả", false),
     History(7, "Lịch sử", false),
     AdminDashboard(8, "Tổng quan", true),
-    AdminTopics(9, "Chủ đề", true),
-    AdminQuestions(10, "Câu hỏi", true),
-    AdminUsers(11, "Người dùng", true)
+    AdminCategories(9, "Danh mục", true),
+    AdminTopics(10, "Chủ đề", true),
+    AdminQuestions(11, "Câu hỏi", true),
+    AdminUsers(12, "Người dùng", true)
 }
 
 enum class SaveResultStatus {
@@ -36,18 +44,21 @@ enum class AnswerOutcome {
     TIMEOUT
 }
 
-sealed interface PendingResultDestination {
-    data object Home : PendingResultDestination
-    data object History : PendingResultDestination
-    data class PlayAgain(val topicId: Long) : PendingResultDestination
-}
+data class CategoryWithStats(
+    val category: QuizCategoryEntity,
+    val topicIds: Set<Long>,
+    val topicCount: Int
+)
 
 data class TopicWithStats(
     val topic: TopicEntity,
+    val categoryName: String?,
+    val categoryColorKey: String?,
     val questionCount: Int,
     val bestScorePercent: Int?,
     val totalPlays: Int,
-    val averageScorePercent: Int
+    val averageScorePercent: Int,
+    val canCurrentUserEdit: Boolean
 )
 
 data class UserWithStats(
@@ -63,18 +74,18 @@ data class RecentAttemptItem(
 
 data class QuizAnswerRecord(
     val question: QuestionEntity,
-    val selectedIndex: Int?,
+    val selectedIndex: Int?, // null if timeout
     val outcome: AnswerOutcome
 )
 
 data class QuizPlayState(
     val topicId: Long = 0,
     val topicName: String = "",
-    val topicIconKey: String = TopicIconKeys.GENERAL,
+    val topicIconKey: String = "general",
     val questions: List<QuestionEntity> = emptyList(),
     val currentIndex: Int = 0,
     val score: Int = 0,
-    val remainingSeconds: Int = QuizConstants.QUESTION_TIME_LIMIT_SECONDS,
+    val remainingSeconds: Int = 20,
     val selectedOptionIndex: Int? = null,
     val isTimedOut: Boolean = false,
     val isPaused: Boolean = false,
@@ -89,7 +100,7 @@ data class QuizPlayState(
 data class QuizResultState(
     val topicId: Long = 0,
     val topicName: String = "",
-    val topicIconKey: String = TopicIconKeys.GENERAL,
+    val topicIconKey: String = "general",
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
     val timeoutCount: Int = 0,
@@ -103,6 +114,7 @@ data class QuestionEditorState(
     val isOpen: Boolean = false,
     val editingQuestionId: Long = 0L,
     val topicId: Long = 0L,
+    val lockTopicSelection: Boolean = false,
     val content: String = "",
     val optionA: String = "",
     val optionB: String = "",
@@ -114,21 +126,17 @@ data class QuestionEditorState(
 
 data class QuizArenaUiState(
     val isReady: Boolean = false,
-    val darkThemeOverride: Boolean? = null,
+    val isDarkTheme: Boolean = false,
     val currentScreen: AppScreen = AppScreen.Login,
     val currentUser: UserEntity? = null,
 
     // Raw DB mirrors
     val users: List<UserEntity> = emptyList(),
+    val categories: List<QuizCategoryEntity> = emptyList(),
+    val categoryTopicRefs: List<CategoryTopicCrossRef> = emptyList(),
     val topics: List<TopicEntity> = emptyList(),
     val questions: List<QuestionEntity> = emptyList(),
     val attempts: List<QuizAttemptEntity> = emptyList(),
-
-    // Precomputed view projections updated only when DB data or currentUser changes
-    val topicsWithStats: List<TopicWithStats> = emptyList(),
-    val currentUserAttempts: List<QuizAttemptEntity> = emptyList(),
-    val usersWithStats: List<UserWithStats> = emptyList(),
-    val recentAttempts: List<RecentAttemptItem> = emptyList(),
 
     // Login & Register state
     val loginUsername: String = "",
@@ -146,20 +154,32 @@ data class QuizArenaUiState(
     val isRegistering: Boolean = false,
 
     // Player screens state
+    val activePlayerTab: PlayerTab = PlayerTab.Explore,
+    val homeTopicScope: Int = 0, // 0 = Tất cả, 1 = Hệ thống, 2 = Của bạn
+    val categoryTabScope: Int = 0, // 0 = Tất cả, 1 = Hệ thống, 2 = Cá nhân
+    val selectedHomeCategoryId: Long? = null,
     val topicSearchQuery: String = "",
     val simulateTopicsLoadError: Boolean = false,
     val selectedTopicId: Long? = null,
+    val showPlayerCategoriesSheet: Boolean = false,
+    val quizPlay: QuizPlayState = QuizPlayState(),
     val quizResult: QuizResultState? = null,
     val simulateSaveError: Boolean = false,
     val forceEmptyHistoryPreview: Boolean = false,
 
-    // Admin filters & modals
+    // Shared CRUD Editors & Admin filters
+    val adminTopicTabMode: Int = 0, // 0 = Danh mục, 1 = Chủ đề
+    val adminCategorySearch: String = "",
     val adminTopicSearch: String = "",
+    val adminTopicCategoryFilterId: Long? = null,
     val adminQuestionSearch: String = "",
     val adminSelectedTopicFilterId: Long? = null,
     val adminUserSearch: String = "",
     val adminUserRoleFilter: String? = null,
+    val categoryEditor: CrudEditorMode<QuizCategoryEntity> = CrudEditorMode.Closed,
+    val categoryEditorIsPersonal: Boolean = false,
     val topicEditor: CrudEditorMode<TopicEntity> = CrudEditorMode.Closed,
+    val topicEditorIsPersonal: Boolean = false,
     val questionEditor: QuestionEditorState = QuestionEditorState(),
     val viewingUserHistoryId: Long? = null,
 
@@ -167,7 +187,7 @@ data class QuizArenaUiState(
     val showLogoutDialog: Boolean = false,
     val showExitQuizDialog: Boolean = false,
     val showUnsavedResultDialog: Boolean = false,
-    val pendingResultDestination: PendingResultDestination? = null,
+    val pendingLeaveResultAction: (() -> Unit)? = null,
     val pendingDelete: CrudDeleteRequest? = null,
 
     // Feedback snackbar message
@@ -176,5 +196,124 @@ data class QuizArenaUiState(
     val isCurrentUserAdmin: Boolean
         get() = currentUser?.role == UserRole.ADMIN
 
-    fun resolveDarkTheme(systemDark: Boolean): Boolean = darkThemeOverride ?: systemDark
+    val systemCategories: List<QuizCategoryEntity>
+        get() = categories.filter { !it.isPersonal }
+
+    val personalCategories: List<QuizCategoryEntity>
+        get() {
+            val uid = currentUser?.id ?: return emptyList()
+            return categories.filter { it.ownerUserId == uid }
+        }
+
+    val visibleTopicsForPlayer: List<TopicEntity>
+        get() {
+            val uid = currentUser?.id
+            return topics.filter { it.ownerUserId == null || it.ownerUserId == uid }
+        }
+
+    private fun buildCategoryStats(list: List<QuizCategoryEntity>, candidateTopics: List<TopicEntity>): List<CategoryWithStats> {
+        val candidateIds = candidateTopics.map { it.id }.toSet()
+        return list.map { cat ->
+            val linkedTopicIds = if (cat.isPersonal) {
+                val fromRefs = categoryTopicRefs
+                    .filter { it.categoryId == cat.id && it.topicId in candidateIds }
+                    .map { it.topicId }
+                    .toSet()
+                val directOwned = candidateTopics
+                    .filter { it.categoryId == cat.id }
+                    .map { it.id }
+                    .toSet()
+                fromRefs + directOwned
+            } else {
+                candidateTopics
+                    .filter { it.categoryId == cat.id }
+                    .map { it.id }
+                    .toSet()
+            }
+            CategoryWithStats(
+                category = cat,
+                topicIds = linkedTopicIds,
+                topicCount = linkedTopicIds.size
+            )
+        }
+    }
+
+    val visibleCategoriesWithStats: List<CategoryWithStats>
+        get() = buildCategoryStats(systemCategories + personalCategories, visibleTopicsForPlayer)
+
+    val systemCategoriesWithStats: List<CategoryWithStats>
+        get() = buildCategoryStats(systemCategories, topics)
+
+    val personalCategoriesWithStats: List<CategoryWithStats>
+        get() = buildCategoryStats(personalCategories, visibleTopicsForPlayer)
+
+    private fun buildTopicStats(list: List<TopicEntity>): List<TopicWithStats> {
+        val uid = currentUser?.id
+        val isAdmin = isCurrentUserAdmin
+        val catMap = categories.associateBy { it.id }
+        return list.map { topic ->
+            val topicQuestions = questions.count { it.topicId == topic.id }
+            val topicAttempts = attempts.filter { it.topicId == topic.id }
+            val userBest = if (uid != null) {
+                topicAttempts.filter { it.userId == uid }.maxOfOrNull { it.scorePercent }
+            } else null
+            val avg = if (topicAttempts.isNotEmpty()) {
+                kotlin.math.round(topicAttempts.map { it.scorePercent }.average()).toInt()
+            } else 0
+            val cat = topic.categoryId?.let { catMap[it] }
+            TopicWithStats(
+                topic = topic,
+                categoryName = cat?.name,
+                categoryColorKey = cat?.colorKey,
+                questionCount = topicQuestions,
+                bestScorePercent = userBest,
+                totalPlays = topicAttempts.size,
+                averageScorePercent = avg,
+                canCurrentUserEdit = isAdmin || (uid != null && topic.ownerUserId == uid)
+            )
+        }
+    }
+
+    val topicsWithStats: List<TopicWithStats>
+        get() = buildTopicStats(topics)
+
+    val playerTopicsWithStats: List<TopicWithStats>
+        get() = buildTopicStats(visibleTopicsForPlayer)
+
+    val playerOwnedTopicsWithStats: List<TopicWithStats>
+        get() {
+            val uid = currentUser?.id ?: return emptyList()
+            return buildTopicStats(topics.filter { it.ownerUserId == uid })
+        }
+
+    val currentUserAttempts: List<QuizAttemptEntity>
+        get() {
+            if (forceEmptyHistoryPreview) return emptyList()
+            val uid = currentUser?.id ?: return emptyList()
+            return attempts.filter { it.userId == uid }.sortedByDescending { it.playedAt }
+        }
+
+    val usersWithStats: List<UserWithStats>
+        get() = users.map { user ->
+            val userAttempts = attempts.filter { it.userId == user.id }
+            val avg = if (userAttempts.isNotEmpty()) {
+                kotlin.math.round(userAttempts.map { it.scorePercent }.average()).toInt()
+            } else 0
+            UserWithStats(
+                user = user,
+                attemptCount = userAttempts.size,
+                averageScorePercent = avg
+            )
+        }
+
+    val recentAttempts: List<RecentAttemptItem>
+        get() {
+            val userMap = users.associateBy { it.id }
+            return attempts.sortedByDescending { it.playedAt }.take(4).map { attempt ->
+                RecentAttemptItem(
+                    attempt = attempt,
+                    username = userMap[attempt.userId]?.username ?: "Ẩn danh"
+                )
+            }
+        }
 }

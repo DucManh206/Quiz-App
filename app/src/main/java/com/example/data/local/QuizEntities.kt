@@ -23,14 +23,87 @@ data class UserEntity(
 )
 
 @Entity(
+    tableName = "quiz_categories",
+    foreignKeys = [
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["ownerUserId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["ownerUserId"])]
+)
+data class QuizCategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+    val iconKey: String = "general",
+    val colorKey: String = "indigo",
+    val ownerUserId: Long? = null, // null = Danh mục hệ thống (Admin), != null = Danh mục cá nhân
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val isPersonal: Boolean get() = ownerUserId != null
+}
+
+@Entity(
     tableName = "topics",
-    indices = [Index(value = ["name"], unique = true)]
+    foreignKeys = [
+        ForeignKey(
+            entity = QuizCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = UserEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["ownerUserId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["name"], unique = true),
+        Index(value = ["categoryId"]),
+        Index(value = ["ownerUserId"])
+    ]
 )
 data class TopicEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val iconKey: String,
+    val categoryId: Long? = null,
+    val ownerUserId: Long? = null, // null = Chủ đề hệ thống (Admin), != null = Chủ đề do người chơi tạo
     val createdAt: Long = System.currentTimeMillis()
+) {
+    val isPersonal: Boolean get() = ownerUserId != null
+}
+
+@Entity(
+    tableName = "category_topic_refs",
+    primaryKeys = ["categoryId", "topicId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = QuizCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["categoryId"]),
+        Index(value = ["topicId"])
+    ]
+)
+data class CategoryTopicCrossRef(
+    val categoryId: Long,
+    val topicId: Long
 )
 
 @Entity(

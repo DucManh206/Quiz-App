@@ -1,3 +1,191 @@
 <resources>
     <string name="app_name">Quiz Arena</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_explore">Khám phá</string>
+    <string name="tab_categories">Danh mục</string>
+    <string name="tab_library">Của tôi</string>
+    <string name="tab_profile">Hồ sơ</string>
+
+    <!-- Common Actions & Labels -->
+    <string name="action_back">Quay lại</string>
+    <string name="action_admin">Admin</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_play_now">Chơi ngay</string>
+    <string name="action_quick_play">Chơi nhanh</string>
+    <string name="action_create_topic">Tạo chủ đề</string>
+    <string name="action_create_topic_new">Tạo chủ đề mới</string>
+    <string name="action_create_category">Danh mục mới</string>
+    <string name="action_add_question">Thêm câu hỏi</string>
+    <string name="action_add_question_for_topic">Thêm câu hỏi cho chủ đề này</string>
+    <string name="action_edit_topic">Sửa chủ đề</string>
+    <string name="action_start_quiz">Bắt đầu chơi</string>
+    <string name="action_see_all">Xem tất cả</string>
+    <string name="action_delete_all">Xóa tất cả</string>
+    <string name="action_logout">Đăng xuất</string>
+    <string name="action_toggle_theme">Chuyển giao diện Sáng/Tối</string>
+    <string name="action_open_admin">Mở khu vực Quản trị</string>
+    <string name="action_open_topic">Mở chủ đề</string>
+
+    <!-- Scope Filters -->
+    <string name="scope_all">Tất cả</string>
+    <string name="scope_system">Hệ thống</string>
+    <string name="scope_personal">Cá nhân</string>
+    <string name="scope_yours">Của bạn</string>
+
+    <!-- Explore Tab -->
+    <string name="explore_greeting">Xin chào, %1$s</string>
+    <string name="explore_subtitle">Sẵn sàng chinh phục hôm nay?</string>
+    <string name="explore_default_player">Người chơi</string>
+    <string name="explore_hero_kicker">THỬ THÁCH HÔM NAY</string>
+    <string name="explore_hero_title">Bứt phá điểm số\ncùng Quiz Arena</string>
+    <string name="explore_hero_meta">%1$d chủ đề • %2$d giây/câu</string>
+    <string name="explore_hero_banner_cd">Ảnh nền thử thách kiến thức Quiz Arena</string>
+    <string name="explore_stat_plays">Lượt chơi</string>
+    <string name="explore_stat_avg">Điểm TB</string>
+    <string name="explore_stat_best">Cao nhất</string>
+    <string name="explore_stat_empty_value">--</string>
+    <string name="explore_featured_title">Đề xuất cho bạn</string>
+    <string name="explore_all_topics_title">Tất cả chủ đề</string>
+    <string name="explore_topics_count">%1$d bộ câu hỏi</string>
+    <string name="explore_search_placeholder">Tìm chủ đề hoặc danh mục…</string>
+    <string name="explore_error_title">Không thể tải danh sách chủ đề.</string>
+    <string name="explore_error_subtitle">Vui lòng kiểm tra dữ liệu cục bộ và thử lại.</string>
+    <string name="explore_empty_title">Không tìm thấy chủ đề phù hợp.</string>
+    <string name="explore_empty_subtitle">Thử từ khóa khác hoặc tự tạo bộ câu hỏi mới trong tab Của tôi.</string>
+    <string name="question_count_format">%1$d câu hỏi</string>
+    <string name="topic_count_format">%1$d chủ đề</string>
+    <string name="percent_format">%1$d%%</string>
+
+    <!-- Categories Tab -->
+    <string name="categories_title">Danh mục</string>
+    <string name="categories_subtitle">Phân loại kiến thức &amp; bộ sưu tập cá nhân của bạn</string>
+    <string name="categories_back_to_all">Tất cả danh mục</string>
+    <string name="categories_empty_title">Chưa có danh mục nào ở mục này.</string>
+    <string name="categories_empty_subtitle">Tạo danh mục cá nhân để gom những chủ đề bạn muốn ôn luyện mỗi ngày.</string>
+    <string name="categories_topics_empty_title">Danh mục này chưa có chủ đề nào.</string>
+    <string name="categories_topics_empty_subtitle">Bạn có thể sửa danh mục để gắn thêm chủ đề hoặc tạo chủ đề mới.</string>
+    <string name="categories_edit_cd">Sửa danh mục cá nhân</string>
+    <string name="categories_delete_cd">Xóa danh mục cá nhân</string>
+
+    <!-- My Library Tab -->
+    <string name="library_title">Không gian của tôi</string>
+    <string name="library_subtitle">Tự tạo chủ đề, soạn câu hỏi 4 đáp án và luyện tập ngoại tuyến</string>
+    <string name="library_banner_title">Bộ câu hỏi do bạn tạo</string>
+    <string name="library_stat_topics">Chủ đề riêng</string>
+    <string name="library_stat_questions">Câu hỏi đã soạn</string>
+    <string name="library_stat_categories">Danh mục riêng</string>
+    <string name="library_section_topics">Chủ đề của bạn (%1$d)</string>
+    <string name="library_empty_title">Bạn chưa tạo chủ đề nào</string>
+    <string name="library_empty_subtitle">Bắt đầu xây dựng bộ câu hỏi trắc nghiệm riêng để tự kiểm tra kiến thức mọi lúc.</string>
+    <string name="library_create_first_cta">Tạo chủ đề đầu tiên</string>
+    <string name="library_zero_questions_badge">Chưa có câu hỏi</string>
+    <string name="library_edit_topic_cd">Sửa chủ đề của bạn</string>
+    <string name="library_delete_topic_cd">Xóa chủ đề của bạn</string>
+
+    <!-- Profile & Settings Tab -->
+    <string name="profile_title">Hồ sơ &amp; Thành tích</string>
+    <string name="profile_rank_rookie">Tân binh</string>
+    <string name="profile_rank_scholar">Học giả</string>
+    <string name="profile_rank_master">Cao thủ</string>
+    <string name="profile_rank_legend">Huyền thoại</string>
+    <string name="profile_stat_total_plays">Tổng lượt chơi</string>
+    <string name="profile_stat_avg_score">Điểm trung bình</string>
+    <string name="profile_stat_best_score">Điểm cao nhất</string>
+    <string name="profile_stat_correct_answers">Câu trả lời đúng</string>
+    <string name="profile_history_title">Lịch sử làm bài gần đây</string>
+    <string name="profile_history_empty_title">Chưa có lượt chơi nào</string>
+    <string name="profile_history_empty_subtitle">Hoàn thành một chủ đề bất kỳ để lưu kết quả và theo dõi tiến độ tại đây.</string>
+    <string name="profile_settings_title">Cài đặt &amp; Tài khoản</string>
+    <string name="profile_setting_dark_mode">Chế độ tối (Dark Mode)</string>
+    <string name="profile_setting_dark_mode_desc">Giảm chói mắt khi ôn luyện buổi tối</string>
+    <string name="profile_setting_admin">Mở khu vực Quản trị (Admin)</string>
+    <string name="profile_setting_admin_desc">Quản lý danh mục, chủ đề, câu hỏi và người dùng</string>
+    <string name="profile_setting_logout_desc">Quay về màn hình đăng nhập, giữ nguyên dữ liệu cục bộ</string>
+    <string name="profile_delete_attempt_cd">Xóa lượt làm bài</string>
+    <string name="attempt_summary_format">%1$d/%2$d đúng • %3$s</string>
+
+    <!-- Detail Screen -->
+    <string name="detail_no_topic">Chưa chọn chủ đề.</string>
+    <string name="detail_metric_total_label">Tổng số câu</string>
+    <string name="detail_metric_time_label">Thời gian</string>
+    <string name="detail_metric_time_value">%1$d giây / câu</string>
+    <string name="detail_rules_title">Luật chơi</string>
+    <string name="detail_rule_score">Mỗi câu đúng được 1 điểm.</string>
+    <string name="detail_rule_instant">Chọn một đáp án để xem kết quả ngay.</string>
+    <string name="detail_rule_timeout">Hết giờ không được cộng điểm và được thống kê riêng.</string>
+    <string name="detail_personal_best_label">Thành tích cá nhân</string>
+    <string name="detail_personal_best_value">Điểm cao nhất: %1$d%%</string>
+    <string name="detail_empty_questions_editable">Chủ đề này chưa có câu hỏi nào. Bấm nút phía trên để thêm câu hỏi và bắt đầu chơi ngay!</string>
+    <string name="detail_empty_questions_readonly">Chủ đề này hiện chưa có câu hỏi nào. Quản trị viên cần thêm câu hỏi trước khi chơi.</string>
+
+    <!-- Admin 5-Tab Additions -->
+    <string name="admin_tab_dashboard">Tổng quan</string>
+    <string name="admin_tab_categories">Danh mục</string>
+    <string name="admin_tab_topics">Chủ đề</string>
+    <string name="admin_tab_questions">Câu hỏi</string>
+    <string name="admin_tab_users">Người dùng</string>
+    <string name="admin_back_to_player">Chế độ chơi</string>
+    <string name="admin_back_to_player_cd">Quay về chế độ chơi</string>
+    <string name="admin_fab_add_category">Thêm danh mục</string>
+    <string name="admin_fab_add_topic">Thêm chủ đề</string>
+    <string name="admin_fab_add_question">Thêm câu hỏi</string>
+    <string name="admin_category_search_placeholder">Tìm kiếm danh mục hệ thống…</string>
+    <string name="admin_category_empty">Chưa có danh mục hệ thống nào phù hợp.</string>
+    <string name="admin_topic_search_placeholder">Tìm kiếm chủ đề…</string>
+    <string name="admin_topic_empty">Không có chủ đề nào phù hợp.</string>
+    <string name="admin_topic_zero_warning">0 câu hỏi • Cần bổ sung</string>
+    <string name="admin_kpi_categories">Danh mục</string>
+    <string name="admin_kpi_topics">Chủ đề</string>
+    <string name="admin_kpi_questions">Câu hỏi</string>
+    <string name="admin_kpi_users">Người dùng</string>
+    <string name="admin_kpi_attempts">Lượt chơi</string>
+    <string name="admin_dashboard_categories_banner">%1$d danh mục hệ thống đang phân loại %2$d chủ đề</string>
+    <string name="admin_dashboard_manage_categories">Quản lý danh mục</string>
+    <string name="admin_dashboard_perf_title">Hiệu suất theo chủ đề</string>
+    <string name="admin_dashboard_perf_empty">Chưa có chủ đề nào để thống kê.</string>
+    <string name="admin_dashboard_perf_meta">%1$d lượt chơi • %2$d câu hỏi</string>
+    <string name="admin_dashboard_recent_title">Lượt chơi gần đây</string>
+    <string name="admin_dashboard_recent_empty">Chưa có lượt chơi nào gần đây.</string>
+    <string name="admin_filter_all_count">Tất cả (%1$d)</string>
+    <string name="admin_edit_category_cd">Sửa danh mục</string>
+    <string name="admin_delete_category_cd">Xóa danh mục</string>
+    <string name="admin_edit_topic_cd">Sửa chủ đề</string>
+    <string name="admin_delete_topic_cd">Xóa chủ đề</string>
+    <string name="admin_question_search_placeholder">Tìm nội dung câu hỏi…</string>
+    <string name="admin_question_empty">Chưa có câu hỏi nào trong bộ lọc này.</string>
+    <string name="admin_question_four_options">4 đáp án</string>
+    <string name="admin_question_correct_answer_label">Đáp án đúng: %1$s</string>
+    <string name="admin_question_correct_cd">Đáp án đúng</string>
+    <string name="admin_edit_question_cd">Sửa câu hỏi</string>
+    <string name="admin_delete_question_cd">Xóa câu hỏi</string>
+    <string name="admin_editor_cancel">Hủy</string>
+    <string name="admin_editor_save">Lưu</string>
+    <string name="admin_editor_add_question_title">Thêm câu hỏi</string>
+    <string name="admin_editor_edit_question_title">Sửa câu hỏi</string>
+    <string name="admin_editor_select_topic">Chọn chủ đề</string>
+    <string name="admin_editor_your_topic">Chủ đề của bạn</string>
+    <string name="admin_editor_topic_locked_cd">Chủ đề đã cố định</string>
+    <string name="admin_editor_question_content_label">Nội dung câu hỏi</string>
+    <string name="admin_editor_question_content_placeholder">Nhập câu hỏi trắc nghiệm…</string>
+    <string name="admin_editor_options_hint">4 đáp án (chọn 1 đáp án đúng)</string>
+    <string name="admin_editor_option_label">Đáp án %1$s</string>
+    <string name="admin_editor_option_correct_badge">Đúng</string>
+
+    <!-- App Dialogs & Admin Prototype Strip -->
+    <string name="dialog_logout_title">Đăng xuất tài khoản?</string>
+    <string name="dialog_logout_message">Bạn sẽ quay về màn hình đăng nhập. Dữ liệu điểm số ngoại tuyến vẫn được lưu an toàn.</string>
+    <string name="dialog_exit_quiz_title">Thoát lượt chơi?</string>
+    <string name="dialog_exit_quiz_message">Tiến độ hiện tại sẽ không được lưu vào lịch sử làm bài.</string>
+    <string name="dialog_exit_quiz_confirm">Thoát</string>
+    <string name="dialog_exit_quiz_dismiss">Tiếp tục chơi</string>
+    <string name="dialog_unsaved_title">Kết quả chưa được lưu</string>
+    <string name="dialog_unsaved_message">Điểm của lượt chơi này chưa thể lưu vào lịch sử. Bạn vẫn muốn rời khỏi màn hình kết quả?</string>
+    <string name="dialog_unsaved_confirm">Rời đi</string>
+    <string name="dialog_unsaved_dismiss">Ở lại</string>
+    <string name="studio_screen_counter">Màn %1$d/%2$d</string>
+    <string name="studio_prototype_label">Prototype</string>
+    <string name="studio_prototype_cd">Điều khiển prototype</string>
+    <string name="studio_specs_label">Specs</string>
+    <string name="studio_specs_cd">Design Specs</string>
 </resources>

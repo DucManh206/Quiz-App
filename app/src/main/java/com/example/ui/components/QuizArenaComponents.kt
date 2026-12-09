@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +38,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AdminAvatarGradientEnd
 import com.example.ui.theme.QuizArenaTheme
 import com.example.ui.theme.TopicVisuals
 import java.text.SimpleDateFormat
@@ -82,26 +87,123 @@ fun QuizArenaLogoMark(
 }
 
 @Composable
-fun TopicIconBadge(
-    iconKey: String,
-    size: Dp = 48.dp,
+fun PlayerAvatarBadge(
+    username: String,
+    size: Dp = 44.dp,
+    isAdmin: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isDark = QuizArenaTheme.extended.isDark
-    val visual = TopicVisuals.resolve(iconKey)
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val gradient = if (isAdmin) {
+        Brush.linearGradient(listOf(primary, AdminAvatarGradientEnd))
+    } else {
+        Brush.linearGradient(listOf(primary, secondary))
+    }
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
-            .background(visual.container(isDark)),
+            .clip(CircleShape)
+            .background(gradient)
+            .border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = username.trim().take(1).uppercase().ifEmpty { "Q" },
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = (size.value * 0.42f).sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = Color.White
+        )
+    }
+}
+
+@Composable
+fun TopicIconBadge(
+    iconKey: String,
+    size: Dp = 48.dp,
+    colorKeyOverride: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val isDark = QuizArenaTheme.extended.isDark
+    val visual = TopicVisuals.resolve(iconKey, colorKeyOverride)
+    val accent = visual.accent(isDark)
+    val container = visual.container(isDark)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.30f))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(container, container.copy(alpha = 0.75f))
+                )
+            )
+            .border(1.dp, accent.copy(alpha = 0.18f), RoundedCornerShape(size * 0.30f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = visual.icon,
             contentDescription = null,
-            tint = visual.accent(isDark),
+            tint = accent,
             modifier = Modifier.size(size * 0.52f)
         )
+    }
+}
+
+@Composable
+fun SegmentedPillBar(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            options.forEachIndexed { index, label ->
+                val selected = selectedIndex == index
+                val bg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    label = "segBg_$index"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "segText_$index"
+                )
+                Surface(
+                    onClick = { onSelect(index) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .testTag("${testTagPrefix}_$index"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = bg,
+                    shadowElevation = if (selected) 1.5.dp else 0.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -153,7 +255,7 @@ fun StatBadgePill(
         color = containerColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -162,14 +264,16 @@ fun StatBadgePill(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(13.dp)
                 )
                 Spacer(Modifier.width(4.dp))
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
-                color = contentColor
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -193,7 +297,7 @@ fun RoundedSearchBar(
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
             )
         },
         leadingIcon = {
@@ -223,7 +327,7 @@ fun RoundedSearchBar(
             focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            unfocusedBorderColor = Color.Transparent
         )
     )
 }

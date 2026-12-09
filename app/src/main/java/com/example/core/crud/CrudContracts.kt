@@ -1,5 +1,7 @@
 package com.example.core.crud
 
+import kotlinx.coroutines.flow.Flow
+
 sealed interface CrudResult<out T> {
     data class Success<T>(
         val data: T,
@@ -12,6 +14,14 @@ sealed interface CrudResult<out T> {
         val message: String,
         val cause: Throwable? = null
     ) : CrudResult<Nothing>
+}
+
+interface CrudRepository<T, ID> {
+    fun observeAll(): Flow<List<T>>
+    suspend fun getById(id: ID): T?
+    suspend fun create(item: T): CrudResult<T>
+    suspend fun update(item: T): CrudResult<T>
+    suspend fun deleteById(id: ID): CrudResult<Unit>
 }
 
 sealed interface CrudEditorMode<out T> {
@@ -28,6 +38,21 @@ sealed interface CrudDeleteRequest {
     val dialogTitle: String
     val dialogMessage: String
     val confirmButtonText: String
+
+    data class DeleteCategory(
+        val categoryId: Long,
+        val categoryName: String,
+        val topicCount: Int,
+        val isPersonal: Boolean
+    ) : CrudDeleteRequest {
+        override val dialogTitle: String = "Xóa danh mục “$categoryName”?"
+        override val dialogMessage: String = if (isPersonal) {
+            "Danh mục cá nhân này sẽ bị xóa. Các chủ đề bên trong vẫn được giữ nguyên trên hệ thống."
+        } else {
+            "Danh mục hệ thống này đang có $topicCount chủ đề. Khi xóa, các chủ đề sẽ chuyển về trạng thái chưa phân loại và không mất câu hỏi."
+        }
+        override val confirmButtonText: String = "Xóa"
+    }
 
     data class DeleteTopic(
         val topicId: Long,

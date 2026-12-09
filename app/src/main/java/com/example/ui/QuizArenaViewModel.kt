@@ -1,35 +1,30 @@
 package com.example.ui
 
-import android.content.Context
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.BuildConfig
-import com.example.core.QuizConstants
 import com.example.core.crud.CrudDeleteRequest
 import com.example.core.crud.CrudEditorMode
 import com.example.core.crud.CrudResult
 import com.example.data.QuizRepository
+import com.example.data.local.CategoryTopicCrossRef
 import com.example.data.local.QuestionEntity
 import com.example.data.local.QuizAttemptEntity
+import com.example.data.local.QuizCategoryEntity
 import com.example.data.local.QuizDatabase
-import com.example.data.local.SessionPreferences
-import com.example.data.local.SharedPreferencesSessionStore
 import com.example.data.local.TopicEntity
-import com.example.data.local.TopicIconKeys
 import com.example.data.local.UserEntity
 import com.example.data.local.UserRole
-import com.example.ui.logic.AuthValidator
-import com.example.ui.logic.QuizPlayEngine
-import com.example.ui.logic.QuizStatsCalculator
+import com.example.ui.state.AnswerOutcome
 import com.example.ui.state.AppScreen
-import com.example.ui.state.PendingResultDestination
+import com.example.ui.state.PlayerTab
 import com.example.ui.state.QuestionEditorState
+import com.example.ui.state.QuizAnswerRecord
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.state.QuizPlayState
 import com.example.ui.state.QuizResultState
 import com.example.ui.state.SaveResultStatus
-import com.example.ui.studio.PrototypePreviewHandler
+import com.example.ui.theme.TopicVisuals
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,87 +34,68 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class QuizArenaViewModel(
-    private val repository: QuizRepository,
-    private val sessionPrefs: SessionPreferences,
-    private val isDebugMode: Boolean = BuildConfig.DEBUG,
-    private val shuffleQuestions: Boolean = true
-) : ViewModel() {
+class QuizArenaViewModel(application: Application) : AndroidViewModel(application) {
+    private val database = QuizDatabase.getInstance(application)
+    private val repository = QuizRepository(database.quizDao())
 
-    private val _uiState = MutableStateFlow(
-        QuizArenaUiState(darkThemeOverride = sessionPrefs.getDarkThemeOverride())
-    )
+    private val _uiState = MutableStateFlow(QuizArenaUiState())
     val uiState: StateFlow<QuizArenaUiState> = _uiState.asStateFlow()
 
-    private val _quizPlayState = MutableStateFlow(QuizPlayState())
-    val quizPlayState: StateFlow<QuizPlayState> = _quizPlayState.asStateFlow()
-
     private var timerJob: Job? = null
-    private var saveResultJob: Job? = null
-
-    private val previewHandler = PrototypePreviewHandler(
-        isDebugMode = isDebugMode,
-        repository = repository,
-        uiState = _uiState,
-        scope = viewModelScope,
-        stopTimer = ::stopTimer,
-        startQuiz = ::startQuiz,
-        showToast = ::showToast,
-        onRequestExitQuiz = ::requestExitQuiz,
-        onAttemptLeaveResult = ::attemptLeaveResult,
-        onRequestDeleteAllHistory = ::requestDeleteAllHistory,
-        onRequestDeleteTopic = ::requestDeleteTopic,
-        onRequestDeleteQuestion = ::requestDeleteQuestion,
-        onRequestDeleteUser = ::requestDeleteUser,
-        onRequestLogout = ::requestLogout
-    )
 
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
-            var sessionRestored = false
-            combine(
+            val primaryFlow = combine(
                 repository.users.observeAll(),
+                repository.categories.observeAll(),
+                repository.categories.observeTopicRefs()
+            ) { users, categories, refs ->
+                Triple(users, categories, refs)
+            }
+            val secondaryFlow = combine(
                 repository.topics.observeAll(),
                 repository.questions.observeAll(),
                 repository.attempts.observeAll()
-            ) { users, topics, questions, attempts ->
-                DatabaseSnapshot(users, topics, questions, attempts)
+            ) { topics, questions, attempts ->
+                Triple(topics, questions, attempts)
+            }
+            combine(primaryFlow, secondaryFlow) { left, right ->
+                DatabaseSnapshot(
+                    users = left.first,
+                    categories = left.second,
+                    refs = left.third,
+                    topics = right.first,
+                    questions = right.second,
+                    attempts = right.third
+                )
             }.collect { data ->
                 _uiState.update { current ->
-                    val activeUser = if (!sessionRestored) {
-                        sessionRestored = true
-                        val savedUserId = sessionPrefs.getCurrentUserId()
-                        val restored = savedUserId?.let { id -> data.users.find { it.id == id } }
-                        if (savedUserId != null && restored == null) {
-                            sessionPrefs.setCurrentUserId(null)
-                        }
-                        restored
-                    } else {
-                        current.currentUser?.let { active -> data.users.find { it.id == active.id } }
+                    val refreshedCurrentUser = current.currentUser?.let { active ->
+                        data.users.find { it.id == active.id }
                     }
-
-                    val nextScreen = if (current.currentScreen == AppScreen.Login && activeUser != null && !current.isReady) {
-                        AppScreen.ListQuiz
-                    } else {
-                        current.currentScreen
-                    }
-
                     val validTopicId = current.selectedTopicId?.takeIf { id ->
                         data.topics.any { it.id == id }
                     } ?: data.topics.firstOrNull()?.id
+                    val validHomeCategoryId = current.selectedHomeCategoryId?.takeIf { cid ->
+                        data.categories.any { it.id == cid }
+                    }
+                    val validAdminCategoryFilter = current.adminTopicCategoryFilterId?.takeIf { cid ->
+                        data.categories.any { it.id == cid }
+                    }
 
-                    QuizStatsCalculator.applyTo(
-                        current.copy(
-                            isReady = true,
-                            users = data.users,
-                            topics = data.topics,
-                            questions = data.questions,
-                            attempts = data.attempts,
-                            currentUser = activeUser,
-                            currentScreen = nextScreen,
-                            selectedTopicId = validTopicId
-                        )
+                    current.copy(
+                        isReady = true,
+                        users = data.users,
+                        categories = data.categories,
+                        categoryTopicRefs = data.refs,
+                        topics = data.topics,
+                        questions = data.questions,
+                        attempts = data.attempts,
+                        currentUser = refreshedCurrentUser,
+                        selectedTopicId = validTopicId,
+                        selectedHomeCategoryId = validHomeCategoryId,
+                        adminTopicCategoryFilterId = validAdminCategoryFilter
                     )
                 }
             }
@@ -128,21 +104,16 @@ class QuizArenaViewModel(
 
     private data class DatabaseSnapshot(
         val users: List<UserEntity>,
+        val categories: List<QuizCategoryEntity>,
+        val refs: List<CategoryTopicCrossRef>,
         val topics: List<TopicEntity>,
         val questions: List<QuestionEntity>,
         val attempts: List<QuizAttemptEntity>
     )
 
-    private inline fun requireAdmin(block: () -> Unit) {
-        if (_uiState.value.isCurrentUserAdmin) {
-            block()
-        }
-    }
-
     // --- Theme & Utility ---
     fun toggleDarkTheme(dark: Boolean) {
-        sessionPrefs.setDarkThemeOverride(dark)
-        _uiState.update { it.copy(darkThemeOverride = dark) }
+        _uiState.update { it.copy(isDarkTheme = dark) }
     }
 
     fun clearToast() {
@@ -156,19 +127,9 @@ class QuizArenaViewModel(
     // --- Unified Shared CRUD Delete Pipeline ---
     fun requestDelete(request: CrudDeleteRequest) {
         val state = _uiState.value
-        val allowed = when (request) {
-            is CrudDeleteRequest.DeleteTopic,
-            is CrudDeleteRequest.DeleteQuestion -> state.isCurrentUserAdmin
-            is CrudDeleteRequest.DeleteUser ->
-                state.isCurrentUserAdmin && request.userId != state.currentUser?.id
-            is CrudDeleteRequest.DeleteAttempt -> {
-                val attempt = state.attempts.find { it.id == request.attemptId }
-                state.isCurrentUserAdmin || (attempt != null && attempt.userId == state.currentUser?.id)
-            }
-            is CrudDeleteRequest.DeleteAllUserAttempts ->
-                state.isCurrentUserAdmin || request.userId == state.currentUser?.id
+        if (request is CrudDeleteRequest.DeleteUser && request.userId == state.currentUser?.id) {
+            return
         }
-        if (!allowed) return
         _uiState.update { it.copy(pendingDelete = request) }
     }
 
@@ -177,38 +138,39 @@ class QuizArenaViewModel(
     }
 
     fun confirmPendingDelete() {
-        val state = _uiState.value
-        val request = state.pendingDelete ?: return
+        val request = _uiState.value.pendingDelete ?: return
         viewModelScope.launch {
             val result: CrudResult<Unit> = when (request) {
-                is CrudDeleteRequest.DeleteTopic -> {
-                    if (!state.isCurrentUserAdmin) {
-                        _uiState.update { it.copy(pendingDelete = null) }
-                        return@launch
+                is CrudDeleteRequest.DeleteCategory -> {
+                    val res = repository.categories.deleteById(request.categoryId)
+                    _uiState.update {
+                        it.copy(
+                            pendingDelete = null,
+                            selectedHomeCategoryId = if (it.selectedHomeCategoryId == request.categoryId) null else it.selectedHomeCategoryId,
+                            adminTopicCategoryFilterId = if (it.adminTopicCategoryFilterId == request.categoryId) null else it.adminTopicCategoryFilterId
+                        )
                     }
+                    res
+                }
+                is CrudDeleteRequest.DeleteTopic -> {
                     val res = repository.topics.deleteById(request.topicId)
                     _uiState.update {
                         it.copy(
                             pendingDelete = null,
-                            adminSelectedTopicFilterId = if (it.adminSelectedTopicFilterId == request.topicId) null else it.adminSelectedTopicFilterId
+                            adminSelectedTopicFilterId = if (it.adminSelectedTopicFilterId == request.topicId) null else it.adminSelectedTopicFilterId,
+                            currentScreen = if (it.currentScreen == AppScreen.QuizDetail && it.selectedTopicId == request.topicId) {
+                                AppScreen.ListQuiz
+                            } else it.currentScreen
                         )
                     }
                     res
                 }
                 is CrudDeleteRequest.DeleteQuestion -> {
-                    if (!state.isCurrentUserAdmin) {
-                        _uiState.update { it.copy(pendingDelete = null) }
-                        return@launch
-                    }
                     val res = repository.questions.deleteById(request.questionId)
                     _uiState.update { it.copy(pendingDelete = null) }
                     res
                 }
                 is CrudDeleteRequest.DeleteUser -> {
-                    if (!state.isCurrentUserAdmin || request.userId == state.currentUser?.id) {
-                        _uiState.update { it.copy(pendingDelete = null) }
-                        return@launch
-                    }
                     val res = repository.users.deleteById(request.userId)
                     _uiState.update {
                         it.copy(
@@ -219,22 +181,11 @@ class QuizArenaViewModel(
                     res
                 }
                 is CrudDeleteRequest.DeleteAttempt -> {
-                    val attempt = state.attempts.find { it.id == request.attemptId }
-                    val canDelete = state.isCurrentUserAdmin || (attempt != null && attempt.userId == state.currentUser?.id)
-                    if (!canDelete) {
-                        _uiState.update { it.copy(pendingDelete = null) }
-                        return@launch
-                    }
                     val res = repository.attempts.deleteById(request.attemptId)
                     _uiState.update { it.copy(pendingDelete = null) }
                     res
                 }
                 is CrudDeleteRequest.DeleteAllUserAttempts -> {
-                    val canDelete = state.isCurrentUserAdmin || request.userId == state.currentUser?.id
-                    if (!canDelete) {
-                        _uiState.update { it.copy(pendingDelete = null) }
-                        return@launch
-                    }
                     val res = repository.attempts.deleteAllByUser(request.userId)
                     _uiState.update { it.copy(pendingDelete = null) }
                     res
@@ -259,29 +210,30 @@ class QuizArenaViewModel(
 
     fun submitLogin() {
         val state = _uiState.value
-        val validationError = AuthValidator.validateLogin(state.loginUsername, state.loginPassword)
-        if (validationError != null) {
-            _uiState.update { it.copy(loginError = validationError) }
+        val username = state.loginUsername.trim()
+        val password = state.loginPassword
+        if (username.isEmpty() || password.isEmpty()) {
+            _uiState.update { it.copy(loginError = "Tên đăng nhập hoặc mật khẩu không đúng.") }
             return
         }
-        val username = state.loginUsername
-        val password = state.loginPassword
         viewModelScope.launch {
             _uiState.update { it.copy(isLoggingIn = true, loginError = null) }
+            delay(320)
             val user = repository.users.authenticate(username, password)
             if (user != null) {
-                sessionPrefs.setCurrentUserId(user.id)
-                _uiState.update { current ->
-                    QuizStatsCalculator.applyTo(
-                        current.copy(
-                            isLoggingIn = false,
-                            currentUser = user,
-                            currentScreen = AppScreen.ListQuiz,
-                            showRegisterSuccessBanner = false,
-                            loginError = null,
-                            loginPassword = "",
-                            forceEmptyHistoryPreview = false
-                        )
+                _uiState.update {
+                    it.copy(
+                        isLoggingIn = false,
+                        currentUser = user,
+                        currentScreen = AppScreen.ListQuiz,
+                        activePlayerTab = PlayerTab.Explore,
+                        homeTopicScope = 0,
+                        categoryTabScope = 0,
+                        selectedHomeCategoryId = null,
+                        showRegisterSuccessBanner = false,
+                        loginError = null,
+                        loginPassword = "",
+                        forceEmptyHistoryPreview = false
                     )
                 }
             } else {
@@ -296,18 +248,20 @@ class QuizArenaViewModel(
     }
 
     fun quickLoginAs(username: String, openAdminDirectly: Boolean = false) {
-        if (!isDebugMode) return
         viewModelScope.launch {
-            val user = repository.users.findByUsername(username) ?: return@launch
-            stopTimer()
-            sessionPrefs.setCurrentUserId(user.id)
-            _uiState.update { current ->
-                QuizStatsCalculator.applyTo(
-                    current.copy(
+            val user = repository.users.findByUsername(username)
+            if (user != null) {
+                stopTimer()
+                _uiState.update {
+                    it.copy(
                         currentUser = user,
                         loginUsername = user.username,
                         loginPassword = "",
                         loginError = null,
+                        activePlayerTab = PlayerTab.Explore,
+                        homeTopicScope = 0,
+                        categoryTabScope = 0,
+                        selectedHomeCategoryId = null,
                         showRegisterSuccessBanner = false,
                         forceEmptyHistoryPreview = false,
                         simulateTopicsLoadError = false,
@@ -317,7 +271,7 @@ class QuizArenaViewModel(
                             AppScreen.ListQuiz
                         }
                     )
-                )
+                }
             }
         }
     }
@@ -354,32 +308,47 @@ class QuizArenaViewModel(
 
     fun submitRegister() {
         val state = _uiState.value
-        val validation = AuthValidator.validateRegistration(
-            username = state.regUsername,
-            password = state.regPassword,
-            confirmPassword = state.regConfirmPassword
-        )
-        if (!validation.isValid) {
+        val username = state.regUsername.trim()
+        val password = state.regPassword
+        val confirm = state.regConfirmPassword
+
+        val usernameRegex = Regex("^[A-Za-z0-9_.-]{3,32}$")
+        val uErr = when {
+            username.isEmpty() -> "Vui lòng nhập tên đăng nhập."
+            !usernameRegex.matches(username) -> "3–32 ký tự: chỉ gồm chữ, số, _, . hoặc -."
+            else -> null
+        }
+        val pErr = when {
+            password.length < 8 || password.length > 128 -> "Mật khẩu phải từ 8 đến 128 ký tự."
+            else -> null
+        }
+        val cErr = when {
+            confirm.isEmpty() -> "Vui lòng nhập lại mật khẩu."
+            confirm != password -> "Mật khẩu nhập lại không khớp."
+            else -> null
+        }
+
+        if (uErr != null || pErr != null || cErr != null) {
             _uiState.update {
                 it.copy(
-                    regUsernameError = validation.usernameError,
-                    regPasswordError = validation.passwordError,
-                    regConfirmError = validation.confirmError
+                    regUsernameError = uErr,
+                    regPasswordError = pErr,
+                    regConfirmError = cErr
                 )
             }
             return
         }
 
-        val password = state.regPassword
         viewModelScope.launch {
             _uiState.update { it.copy(isRegistering = true) }
-            when (val result = repository.users.register(validation.normalizedUsername, password)) {
+            delay(350)
+            when (val result = repository.users.register(username, password)) {
                 is CrudResult.Success -> {
                     _uiState.update {
                         it.copy(
                             isRegistering = false,
                             currentScreen = AppScreen.Login,
-                            loginUsername = result.data.username,
+                            loginUsername = username,
                             loginPassword = "",
                             loginError = null,
                             showRegisterSuccessBanner = true
@@ -387,10 +356,14 @@ class QuizArenaViewModel(
                     }
                 }
                 is CrudResult.ValidationError -> {
-                    _uiState.update { it.copy(isRegistering = false, regUsernameError = result.message) }
+                    _uiState.update {
+                        it.copy(isRegistering = false, regUsernameError = result.message)
+                    }
                 }
                 is CrudResult.Failure -> {
-                    _uiState.update { it.copy(isRegistering = false, regUsernameError = result.message) }
+                    _uiState.update {
+                        it.copy(isRegistering = false, regUsernameError = result.message)
+                    }
                 }
             }
         }
@@ -406,24 +379,145 @@ class QuizArenaViewModel(
 
     fun confirmLogout() {
         stopTimer()
-        saveResultJob?.cancel()
-        saveResultJob = null
-        sessionPrefs.setCurrentUserId(null)
-        _quizPlayState.value = QuizPlayState()
-        _uiState.update { current ->
-            QuizStatsCalculator.applyTo(
-                QuizArenaUiState(
-                    isReady = current.isReady,
-                    darkThemeOverride = current.darkThemeOverride,
-                    currentScreen = AppScreen.Login,
-                    users = current.users,
-                    topics = current.topics,
-                    questions = current.questions,
-                    attempts = current.attempts,
-                    selectedTopicId = current.topics.firstOrNull()?.id
-                )
+        _uiState.update {
+            it.copy(
+                showLogoutDialog = false,
+                currentUser = null,
+                currentScreen = AppScreen.Login,
+                activePlayerTab = PlayerTab.Explore,
+                homeTopicScope = 0,
+                categoryTabScope = 0,
+                selectedHomeCategoryId = null,
+                showPlayerCategoriesSheet = false,
+                loginPassword = "",
+                loginError = null,
+                showRegisterSuccessBanner = false,
+                forceEmptyHistoryPreview = false,
+                pendingDelete = null,
+                categoryEditor = CrudEditorMode.Closed,
+                topicEditor = CrudEditorMode.Closed
             )
         }
+    }
+
+    // --- Player Mobile Tab Navigation ---
+    fun selectPlayerTab(tab: PlayerTab) {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                activePlayerTab = tab,
+                currentScreen = AppScreen.ListQuiz,
+                simulateTopicsLoadError = false,
+                forceEmptyHistoryPreview = false
+            )
+        }
+    }
+
+    fun onHomeTopicScopeChange(scope: Int) {
+        _uiState.update { it.copy(homeTopicScope = scope) }
+    }
+
+    fun onCategoryTabScopeChange(scope: Int) {
+        _uiState.update { it.copy(categoryTabScope = scope) }
+    }
+
+    // --- Quiz Categories CRUD (Shared for Player Personal + Admin System) ---
+    fun selectHomeCategory(categoryId: Long?) {
+        _uiState.update { it.copy(selectedHomeCategoryId = categoryId) }
+    }
+
+    fun openPlayerCategoriesSheet() {
+        _uiState.update { it.copy(showPlayerCategoriesSheet = true) }
+    }
+
+    fun closePlayerCategoriesSheet() {
+        _uiState.update { it.copy(showPlayerCategoriesSheet = false) }
+    }
+
+    fun openCategoryEditor(category: QuizCategoryEntity? = null, isPersonal: Boolean) {
+        val state = _uiState.value
+        if (!isPersonal && !state.isCurrentUserAdmin) return
+        if (isPersonal && state.currentUser == null) return
+        if (category != null && category.isPersonal && category.ownerUserId != state.currentUser?.id && !state.isCurrentUserAdmin) return
+
+        _uiState.update {
+            it.copy(
+                categoryEditor = if (category == null) CrudEditorMode.Create else CrudEditorMode.Edit(category),
+                categoryEditorIsPersonal = category?.isPersonal ?: isPersonal
+            )
+        }
+    }
+
+    fun closeCategoryEditor() {
+        _uiState.update { it.copy(categoryEditor = CrudEditorMode.Closed) }
+    }
+
+    fun saveCategory(
+        name: String,
+        description: String,
+        iconKey: String,
+        colorKey: String,
+        selectedTopicIds: Set<Long>,
+        onError: (String) -> Unit
+    ) {
+        val state = _uiState.value
+        val editing = state.categoryEditor.editingItemOrNull
+        val isPersonal = editing?.isPersonal ?: state.categoryEditorIsPersonal
+        val ownerId = if (isPersonal) (editing?.ownerUserId ?: state.currentUser?.id) else null
+
+        if (!isPersonal && !state.isCurrentUserAdmin) return
+        if (isPersonal && ownerId == null) return
+
+        val entity = QuizCategoryEntity(
+            id = editing?.id ?: 0L,
+            name = name,
+            description = description,
+            iconKey = iconKey,
+            colorKey = colorKey,
+            ownerUserId = ownerId,
+            createdAt = editing?.createdAt ?: System.currentTimeMillis()
+        )
+
+        viewModelScope.launch {
+            val result = if (isPersonal) {
+                repository.categories.savePersonalCategoryWithTopics(entity, selectedTopicIds)
+            } else {
+                if (entity.id == 0L) repository.categories.create(entity)
+                else repository.categories.update(entity)
+            }
+            when (result) {
+                is CrudResult.Success -> {
+                    _uiState.update { it.copy(categoryEditor = CrudEditorMode.Closed) }
+                    result.message?.let { showToast(it) }
+                }
+                is CrudResult.ValidationError -> onError(result.message)
+                is CrudResult.Failure -> onError(result.message)
+            }
+        }
+    }
+
+    fun requestDeleteCategory(category: QuizCategoryEntity) {
+        val state = _uiState.value
+        val canDelete = if (category.isPersonal) {
+            category.ownerUserId == state.currentUser?.id || state.isCurrentUserAdmin
+        } else {
+            state.isCurrentUserAdmin
+        }
+        if (!canDelete) return
+
+        val topicCount = if (category.isPersonal) {
+            state.categoryTopicRefs.count { it.categoryId == category.id }
+        } else {
+            state.topics.count { it.categoryId == category.id }
+        }
+        requestDelete(
+            CrudDeleteRequest.DeleteCategory(
+                categoryId = category.id,
+                categoryName = category.name,
+                topicCount = topicCount,
+                isPersonal = category.isPersonal
+            )
+        )
     }
 
     // --- Player Navigation & Quiz Flow ---
@@ -438,13 +532,11 @@ class QuizArenaViewModel(
 
     fun openHome() {
         stopTimer()
-        _uiState.update { current ->
-            QuizStatsCalculator.applyTo(
-                current.copy(
-                    currentScreen = AppScreen.ListQuiz,
-                    simulateTopicsLoadError = false,
-                    forceEmptyHistoryPreview = false
-                )
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.ListQuiz,
+                simulateTopicsLoadError = false,
+                forceEmptyHistoryPreview = false
             )
         }
     }
@@ -459,34 +551,45 @@ class QuizArenaViewModel(
         }
     }
 
-    fun startQuiz(
-        topicId: Long,
-        customStartIndex: Int = 0,
-        customRemainingSeconds: Int = QuizConstants.QUESTION_TIME_LIMIT_SECONDS,
-        preScore: Int = 0
-    ) {
+    fun startQuiz(topicId: Long, customStartIndex: Int = 0, customRemainingSeconds: Int = 20, preScore: Int = 0) {
         viewModelScope.launch {
             val state = _uiState.value
             val topic = state.topics.find { it.id == topicId } ?: return@launch
             val questions = repository.questions.getByTopic(topicId)
             if (questions.isEmpty()) {
-                showToast("Chủ đề này chưa có câu hỏi nào.")
+                showToast("Chủ đề này chưa có câu hỏi nào. Hãy thêm câu hỏi để bắt đầu!")
                 return@launch
             }
-            val session = QuizPlayEngine.createSession(
-                topic = topic,
-                questions = questions,
-                shuffleQuestions = shuffleQuestions,
-                startIndex = customStartIndex,
-                remainingSeconds = customRemainingSeconds,
-                preScore = preScore
-            )
-            _quizPlayState.value = session
+            val safeIndex = customStartIndex.coerceIn(0, questions.lastIndex)
+            val preRecords = if (safeIndex > 0) {
+                questions.take(safeIndex).mapIndexed { idx, q ->
+                    val isRight = idx < preScore
+                    QuizAnswerRecord(
+                        question = q,
+                        selectedIndex = if (isRight) q.correctIndex else (q.correctIndex + 1) % 4,
+                        outcome = if (isRight) AnswerOutcome.CORRECT else AnswerOutcome.WRONG
+                    )
+                }
+            } else emptyList()
+
             _uiState.update {
                 it.copy(
                     selectedTopicId = topic.id,
                     currentScreen = AppScreen.QuizPlay,
-                    showExitQuizDialog = false
+                    showExitQuizDialog = false,
+                    quizPlay = QuizPlayState(
+                        topicId = topic.id,
+                        topicName = topic.name,
+                        topicIconKey = topic.iconKey,
+                        questions = questions,
+                        currentIndex = safeIndex,
+                        score = preScore,
+                        remainingSeconds = customRemainingSeconds,
+                        selectedOptionIndex = null,
+                        isTimedOut = false,
+                        isPaused = false,
+                        records = preRecords
+                    )
                 )
             }
             startQuestionTimer()
@@ -498,9 +601,35 @@ class QuizArenaViewModel(
         timerJob = viewModelScope.launch {
             while (true) {
                 delay(1000)
+                val play = _uiState.value.quizPlay
                 if (_uiState.value.currentScreen != AppScreen.QuizPlay) break
-                val updated = _quizPlayState.updateAndGetCompat { QuizPlayEngine.tickSecond(it) }
-                if (updated.isTimedOut) break
+                if (play.isPaused || play.isLocked) continue
+
+                val nextSeconds = (play.remainingSeconds - 1).coerceAtLeast(0)
+                if (nextSeconds == 0) {
+                    val currentQ = play.currentQuestion
+                    val updatedRecords = if (currentQ != null) {
+                        play.records + QuizAnswerRecord(
+                            question = currentQ,
+                            selectedIndex = null,
+                            outcome = AnswerOutcome.TIMEOUT
+                        )
+                    } else play.records
+                    _uiState.update {
+                        it.copy(
+                            quizPlay = play.copy(
+                                remainingSeconds = 0,
+                                isTimedOut = true,
+                                records = updatedRecords
+                            )
+                        )
+                    }
+                    break
+                } else {
+                    _uiState.update {
+                        it.copy(quizPlay = play.copy(remainingSeconds = nextSeconds))
+                    }
+                }
             }
         }
     }
@@ -511,48 +640,85 @@ class QuizArenaViewModel(
     }
 
     fun selectAnswer(optionIndex: Int) {
-        var lockedNow = false
-        _quizPlayState.update { current ->
-            if (current.isLocked) return@update current
-            lockedNow = true
-            QuizPlayEngine.selectOption(current, optionIndex)
-        }
-        if (lockedNow) {
-            stopTimer()
+        val play = _uiState.value.quizPlay
+        val question = play.currentQuestion ?: return
+        if (play.isLocked) return
+
+        stopTimer()
+        val isCorrect = optionIndex == question.correctIndex
+        val record = QuizAnswerRecord(
+            question = question,
+            selectedIndex = optionIndex,
+            outcome = if (isCorrect) AnswerOutcome.CORRECT else AnswerOutcome.WRONG
+        )
+        _uiState.update {
+            it.copy(
+                quizPlay = play.copy(
+                    selectedOptionIndex = optionIndex,
+                    score = if (isCorrect) play.score + 1 else play.score,
+                    records = play.records + record
+                )
+            )
         }
     }
 
     fun nextQuestionOrFinish() {
-        val currentPlay = _quizPlayState.value
-        if (!currentPlay.isLocked) return
+        val play = _uiState.value.quizPlay
+        if (!play.isLocked) return
 
-        if (currentPlay.isLastQuestion) {
-            finishQuiz(currentPlay)
+        if (play.isLastQuestion) {
+            finishQuiz(play)
         } else {
-            _quizPlayState.update { QuizPlayEngine.advanceQuestion(it) }
+            _uiState.update {
+                it.copy(
+                    quizPlay = play.copy(
+                        currentIndex = play.currentIndex + 1,
+                        remainingSeconds = 20,
+                        selectedOptionIndex = null,
+                        isTimedOut = false,
+                        isPaused = false
+                    )
+                )
+            }
             startQuestionTimer()
         }
     }
 
     private fun finishQuiz(play: QuizPlayState) {
         stopTimer()
-        val initialResult = QuizPlayEngine.buildResult(play)
-        val userId = _uiState.value.currentUser?.id
+        val total = play.questions.size
+        val correct = play.records.count { it.outcome == AnswerOutcome.CORRECT }
+        val wrong = play.records.count { it.outcome == AnswerOutcome.WRONG }
+        val timeout = play.records.count { it.outcome == AnswerOutcome.TIMEOUT }
+        val percent = if (total > 0) (correct * 100) / total else 0
+
+        val initialResult = QuizResultState(
+            topicId = play.topicId,
+            topicName = play.topicName,
+            topicIconKey = play.topicIconKey,
+            correctCount = correct,
+            wrongCount = wrong,
+            timeoutCount = timeout,
+            totalQuestions = total,
+            scorePercent = percent,
+            records = play.records,
+            saveStatus = SaveResultStatus.SAVING
+        )
         _uiState.update {
             it.copy(
                 currentScreen = AppScreen.QuizResult,
                 quizResult = initialResult
             )
         }
-        persistQuizResult(initialResult, userId)
+        persistQuizResult(initialResult)
     }
 
-    private fun persistQuizResult(result: QuizResultState, userId: Long?) {
-        if (saveResultJob?.isActive == true) return
-        saveResultJob = viewModelScope.launch {
+    private fun persistQuizResult(result: QuizResultState) {
+        viewModelScope.launch {
             _uiState.update { state ->
                 state.copy(quizResult = state.quizResult?.copy(saveStatus = SaveResultStatus.SAVING))
             }
+            delay(450)
             val state = _uiState.value
             if (state.simulateSaveError) {
                 _uiState.update { s ->
@@ -560,107 +726,87 @@ class QuizArenaViewModel(
                 }
                 return@launch
             }
-            if (userId == null) {
-                _uiState.update { s ->
-                    s.copy(quizResult = s.quizResult?.copy(saveStatus = SaveResultStatus.ERROR))
-                }
-                return@launch
-            }
-
-            val saveResult = repository.attempts.create(
-                QuizAttemptEntity(
-                    userId = userId,
-                    topicId = result.topicId,
-                    topicNameSnapshot = result.topicName,
-                    correctCount = result.correctCount,
-                    wrongCount = result.wrongCount,
-                    timeoutCount = result.timeoutCount,
-                    totalQuestions = result.totalQuestions,
-                    scorePercent = result.scorePercent,
-                    playedAt = System.currentTimeMillis()
+            val userId = state.currentUser?.id
+            if (userId != null) {
+                repository.attempts.create(
+                    QuizAttemptEntity(
+                        userId = userId,
+                        topicId = result.topicId,
+                        topicNameSnapshot = result.topicName,
+                        correctCount = result.correctCount,
+                        wrongCount = result.wrongCount,
+                        timeoutCount = result.timeoutCount,
+                        totalQuestions = result.totalQuestions,
+                        scorePercent = result.scorePercent,
+                        playedAt = System.currentTimeMillis()
+                    )
                 )
-            )
-
+            }
             _uiState.update { s ->
-                when (saveResult) {
-                    is CrudResult.Success -> QuizStatsCalculator.applyTo(
-                        s.copy(
-                            quizResult = s.quizResult?.copy(saveStatus = SaveResultStatus.SAVED),
-                            forceEmptyHistoryPreview = false
-                        )
-                    )
-                    is CrudResult.ValidationError,
-                    is CrudResult.Failure -> s.copy(
-                        quizResult = s.quizResult?.copy(saveStatus = SaveResultStatus.ERROR)
-                    )
-                }
+                s.copy(
+                    quizResult = s.quizResult?.copy(saveStatus = SaveResultStatus.SAVED),
+                    forceEmptyHistoryPreview = false
+                )
             }
         }
     }
 
     fun retrySaveResult() {
-        val state = _uiState.value
-        val result = state.quizResult ?: return
-        if (result.saveStatus == SaveResultStatus.SAVING || result.saveStatus == SaveResultStatus.SAVED) return
+        val result = _uiState.value.quizResult ?: return
         _uiState.update { it.copy(simulateSaveError = false) }
-        persistQuizResult(result, state.currentUser?.id)
+        persistQuizResult(result)
     }
 
-    fun attemptLeaveResult(destination: PendingResultDestination) {
-        val saveStatus = _uiState.value.quizResult?.saveStatus
-        if (saveStatus == SaveResultStatus.ERROR || saveStatus == SaveResultStatus.SAVING) {
+    fun attemptLeaveResult(action: () -> Unit) {
+        val result = _uiState.value.quizResult
+        if (result != null && result.saveStatus == SaveResultStatus.ERROR) {
             _uiState.update {
                 it.copy(
                     showUnsavedResultDialog = true,
-                    pendingResultDestination = destination
+                    pendingLeaveResultAction = action
                 )
             }
         } else {
-            navigateToResultDestination(destination)
+            action()
         }
     }
 
     fun dismissUnsavedResultDialog() {
-        _uiState.update { it.copy(showUnsavedResultDialog = false, pendingResultDestination = null) }
+        _uiState.update { it.copy(showUnsavedResultDialog = false, pendingLeaveResultAction = null) }
     }
 
     fun confirmLeaveUnsavedResult() {
-        val destination = _uiState.value.pendingResultDestination
-        saveResultJob?.cancel()
-        saveResultJob = null
+        val action = _uiState.value.pendingLeaveResultAction
         _uiState.update {
             it.copy(
                 showUnsavedResultDialog = false,
-                pendingResultDestination = null,
+                pendingLeaveResultAction = null,
                 simulateSaveError = false
             )
         }
-        if (destination != null) {
-            navigateToResultDestination(destination)
-        }
-    }
-
-    private fun navigateToResultDestination(destination: PendingResultDestination) {
-        when (destination) {
-            PendingResultDestination.Home -> openHome()
-            PendingResultDestination.History -> openHistory()
-            is PendingResultDestination.PlayAgain -> startQuiz(destination.topicId)
-        }
+        action?.invoke()
     }
 
     fun requestExitQuiz() {
-        _uiState.update { it.copy(showExitQuizDialog = true) }
-        _quizPlayState.update { it.copy(isPaused = true) }
+        _uiState.update {
+            it.copy(
+                showExitQuizDialog = true,
+                quizPlay = it.quizPlay.copy(isPaused = true)
+            )
+        }
     }
 
     fun resumeQuiz() {
-        _uiState.update { it.copy(showExitQuizDialog = false) }
-        _quizPlayState.update { it.copy(isPaused = false) }
+        _uiState.update {
+            it.copy(
+                showExitQuizDialog = false,
+                quizPlay = it.quizPlay.copy(isPaused = false)
+            )
+        }
     }
 
     fun confirmExitQuiz() {
         stopTimer()
-        _quizPlayState.value = QuizPlayState()
         _uiState.update {
             it.copy(
                 showExitQuizDialog = false,
@@ -673,11 +819,20 @@ class QuizArenaViewModel(
     fun openHistory() {
         stopTimer()
         _uiState.update {
-            QuizStatsCalculator.applyTo(
-                it.copy(
-                    currentScreen = AppScreen.History,
-                    forceEmptyHistoryPreview = false
-                )
+            it.copy(
+                currentScreen = AppScreen.ListQuiz,
+                activePlayerTab = PlayerTab.Profile,
+                forceEmptyHistoryPreview = false
+            )
+        }
+    }
+
+    fun openFullHistoryScreen() {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.History,
+                forceEmptyHistoryPreview = false
             )
         }
     }
@@ -691,13 +846,14 @@ class QuizArenaViewModel(
         requestDelete(CrudDeleteRequest.DeleteAllUserAttempts(uid))
     }
 
-    // --- Admin Navigation ---
+    // --- Admin Navigation & Tab Modes ---
     fun openAdminSection(screen: AppScreen = AppScreen.AdminDashboard) {
-        requireAdmin {
-            stopTimer()
-            _uiState.update {
-                it.copy(currentScreen = if (screen.isAdmin) screen else AppScreen.AdminDashboard)
-            }
+        if (!_uiState.value.isCurrentUserAdmin) return
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = if (screen.isAdmin) screen else AppScreen.AdminDashboard
+            )
         }
     }
 
@@ -706,27 +862,44 @@ class QuizArenaViewModel(
         _uiState.update { it.copy(currentScreen = AppScreen.ListQuiz) }
     }
 
-    // --- Admin Topics CRUD ---
+    fun onAdminTopicTabModeChange(mode: Int) {
+        _uiState.update { it.copy(adminTopicTabMode = mode) }
+    }
+
+    fun onAdminCategorySearchChange(q: String) {
+        _uiState.update { it.copy(adminCategorySearch = q) }
+    }
+
+    fun onAdminTopicCategoryFilterChange(categoryId: Long?) {
+        _uiState.update { it.copy(adminTopicCategoryFilterId = categoryId) }
+    }
+
+    // --- Topics CRUD (Shared for BOTH Admin & Player Personal Topics) ---
     fun onAdminTopicSearchChange(q: String) {
         _uiState.update { it.copy(adminTopicSearch = q) }
     }
 
     fun openQuestionsForTopic(topicId: Long) {
-        requireAdmin {
-            _uiState.update {
-                it.copy(
-                    adminSelectedTopicFilterId = topicId,
-                    currentScreen = AppScreen.AdminQuestions
-                )
-            }
+        if (!_uiState.value.isCurrentUserAdmin) return
+        _uiState.update {
+            it.copy(
+                adminSelectedTopicFilterId = topicId,
+                currentScreen = AppScreen.AdminQuestions
+            )
         }
     }
 
-    fun openTopicEditor(topic: TopicEntity? = null) {
-        requireAdmin {
-            _uiState.update {
-                it.copy(topicEditor = if (topic == null) CrudEditorMode.Create else CrudEditorMode.Edit(topic))
-            }
+    fun openTopicEditor(topic: TopicEntity? = null, isPersonal: Boolean = false) {
+        val state = _uiState.value
+        if (!isPersonal && !state.isCurrentUserAdmin) return
+        if (isPersonal && state.currentUser == null) return
+        if (topic != null && !state.isCurrentUserAdmin && topic.ownerUserId != state.currentUser?.id) return
+
+        _uiState.update {
+            it.copy(
+                topicEditor = if (topic == null) CrudEditorMode.Create else CrudEditorMode.Edit(topic),
+                topicEditorIsPersonal = topic?.isPersonal ?: isPersonal
+            )
         }
     }
 
@@ -734,46 +907,62 @@ class QuizArenaViewModel(
         _uiState.update { it.copy(topicEditor = CrudEditorMode.Closed) }
     }
 
-    fun saveTopic(name: String, onError: (String) -> Unit) {
-        requireAdmin {
-            val editing = _uiState.value.topicEditor.editingItemOrNull
-            viewModelScope.launch {
-                val result = if (editing == null) {
-                    repository.topics.create(
-                        TopicEntity(
-                            name = name,
-                            iconKey = TopicIconKeys.inferFromName(name)
-                        )
+    fun saveTopic(name: String, iconKey: String, categoryId: Long?, onError: (String) -> Unit) {
+        val state = _uiState.value
+        val editing = state.topicEditor.editingItemOrNull
+        val isPersonal = editing?.isPersonal ?: state.topicEditorIsPersonal
+        val ownerId = if (isPersonal) (editing?.ownerUserId ?: state.currentUser?.id) else null
+
+        if (!isPersonal && !state.isCurrentUserAdmin) return
+        if (isPersonal && ownerId == null) return
+
+        viewModelScope.launch {
+            val resolvedIcon = iconKey.ifBlank { TopicVisuals.inferKeyForName(name) }
+            val result = if (editing == null) {
+                repository.topics.create(
+                    TopicEntity(
+                        name = name,
+                        iconKey = resolvedIcon,
+                        categoryId = categoryId,
+                        ownerUserId = ownerId
                     )
-                } else {
-                    repository.topics.update(editing.copy(name = name))
+                )
+            } else {
+                repository.topics.update(
+                    editing.copy(
+                        name = name,
+                        iconKey = resolvedIcon,
+                        categoryId = categoryId
+                    )
+                )
+            }
+            when (result) {
+                is CrudResult.Success -> {
+                    _uiState.update { it.copy(topicEditor = CrudEditorMode.Closed) }
+                    result.message?.let { showToast(it) }
                 }
-                when (result) {
-                    is CrudResult.Success -> {
-                        _uiState.update { it.copy(topicEditor = CrudEditorMode.Closed) }
-                        result.message?.let { showToast(it) }
-                    }
-                    is CrudResult.ValidationError -> onError(result.message)
-                    is CrudResult.Failure -> onError(result.message)
-                }
+                is CrudResult.ValidationError -> onError(result.message)
+                is CrudResult.Failure -> onError(result.message)
             }
         }
     }
 
     fun requestDeleteTopic(topic: TopicEntity) {
-        requireAdmin {
-            val qCount = _uiState.value.questions.count { it.topicId == topic.id }
-            requestDelete(
-                CrudDeleteRequest.DeleteTopic(
-                    topicId = topic.id,
-                    topicName = topic.name,
-                    questionCount = qCount
-                )
+        val state = _uiState.value
+        val canDelete = state.isCurrentUserAdmin || (state.currentUser != null && topic.ownerUserId == state.currentUser.id)
+        if (!canDelete) return
+
+        val qCount = state.questions.count { it.topicId == topic.id }
+        requestDelete(
+            CrudDeleteRequest.DeleteTopic(
+                topicId = topic.id,
+                topicName = topic.name,
+                questionCount = qCount
             )
-        }
+        )
     }
 
-    // --- Admin Questions CRUD ---
+    // --- Questions CRUD (Shared for Admin + Player's Own Topics) ---
     fun onAdminQuestionSearchChange(q: String) {
         _uiState.update { it.copy(adminQuestionSearch = q) }
     }
@@ -782,37 +971,56 @@ class QuizArenaViewModel(
         _uiState.update { it.copy(adminSelectedTopicFilterId = topicId) }
     }
 
-    fun openQuestionEditor(question: QuestionEntity? = null, defaultTopicId: Long? = null) {
-        requireAdmin {
-            val state = _uiState.value
-            val resolvedTopicId = question?.topicId
-                ?: defaultTopicId
-                ?: state.adminSelectedTopicFilterId
-                ?: state.topics.firstOrNull()?.id
-                ?: 0L
+    fun openQuestionEditor(
+        question: QuestionEntity? = null,
+        defaultTopicId: Long? = null,
+        lockTopicSelection: Boolean = false
+    ) {
+        val state = _uiState.value
+        val topics = state.topics
+        val resolvedTopicId = question?.topicId
+            ?: defaultTopicId
+            ?: state.adminSelectedTopicFilterId
+            ?: topics.firstOrNull()?.id
+            ?: 0L
 
-            _uiState.update {
-                it.copy(
-                    questionEditor = if (question != null) {
-                        QuestionEditorState(
-                            isOpen = true,
-                            editingQuestionId = question.id,
-                            topicId = question.topicId,
-                            content = question.content,
-                            optionA = question.optionA,
-                            optionB = question.optionB,
-                            optionC = question.optionC,
-                            optionD = question.optionD,
-                            correctIndex = question.correctIndex
-                        )
-                    } else {
-                        QuestionEditorState(
-                            isOpen = true,
-                            topicId = resolvedTopicId
-                        )
-                    }
-                )
-            }
+        val targetTopic = topics.find { it.id == resolvedTopicId }
+        val allowed = state.isCurrentUserAdmin ||
+            (state.currentUser != null && targetTopic?.ownerUserId == state.currentUser.id)
+        if (!allowed) return
+
+        _uiState.update {
+            it.copy(
+                questionEditor = if (question != null) {
+                    QuestionEditorState(
+                        isOpen = true,
+                        editingQuestionId = question.id,
+                        topicId = question.topicId,
+                        lockTopicSelection = lockTopicSelection,
+                        content = question.content,
+                        optionA = question.optionA,
+                        optionB = question.optionB,
+                        optionC = question.optionC,
+                        optionD = question.optionD,
+                        correctIndex = question.correctIndex,
+                        errorMessage = null
+                    )
+                } else {
+                    QuestionEditorState(
+                        isOpen = true,
+                        editingQuestionId = 0L,
+                        topicId = resolvedTopicId,
+                        lockTopicSelection = lockTopicSelection,
+                        content = "",
+                        optionA = "",
+                        optionB = "",
+                        optionC = "",
+                        optionD = "",
+                        correctIndex = null,
+                        errorMessage = null
+                    )
+                }
+            )
         }
     }
 
@@ -827,49 +1035,45 @@ class QuizArenaViewModel(
     }
 
     fun saveQuestionFromEditor() {
-        requireAdmin {
-            val editor = _uiState.value.questionEditor
-            val entity = QuestionEntity(
-                id = editor.editingQuestionId,
-                topicId = editor.topicId,
-                content = editor.content,
-                optionA = editor.optionA,
-                optionB = editor.optionB,
-                optionC = editor.optionC,
-                optionD = editor.optionD,
-                correctIndex = editor.correctIndex ?: -1
-            )
-            viewModelScope.launch {
-                val result = if (entity.id == 0L) {
-                    repository.questions.create(entity)
-                } else {
-                    repository.questions.update(entity)
+        val editor = _uiState.value.questionEditor
+        val entity = QuestionEntity(
+            id = editor.editingQuestionId,
+            topicId = editor.topicId,
+            content = editor.content,
+            optionA = editor.optionA,
+            optionB = editor.optionB,
+            optionC = editor.optionC,
+            optionD = editor.optionD,
+            correctIndex = editor.correctIndex ?: -1
+        )
+        viewModelScope.launch {
+            val result = if (entity.id == 0L) {
+                repository.questions.create(entity)
+            } else {
+                repository.questions.update(entity)
+            }
+            when (result) {
+                is CrudResult.Success -> {
+                    _uiState.update { it.copy(questionEditor = QuestionEditorState(isOpen = false)) }
+                    result.message?.let { showToast(it) }
                 }
-                when (result) {
-                    is CrudResult.Success -> {
-                        _uiState.update { it.copy(questionEditor = QuestionEditorState(isOpen = false)) }
-                        result.message?.let { showToast(it) }
-                    }
-                    is CrudResult.ValidationError -> {
-                        _uiState.update { it.copy(questionEditor = it.questionEditor.copy(errorMessage = result.message)) }
-                    }
-                    is CrudResult.Failure -> {
-                        _uiState.update { it.copy(questionEditor = it.questionEditor.copy(errorMessage = result.message)) }
-                    }
+                is CrudResult.ValidationError -> {
+                    _uiState.update { it.copy(questionEditor = editor.copy(errorMessage = result.message)) }
+                }
+                is CrudResult.Failure -> {
+                    _uiState.update { it.copy(questionEditor = editor.copy(errorMessage = result.message)) }
                 }
             }
         }
     }
 
     fun requestDeleteQuestion(question: QuestionEntity) {
-        requireAdmin {
-            requestDelete(
-                CrudDeleteRequest.DeleteQuestion(
-                    questionId = question.id,
-                    contentPreview = question.content
-                )
+        requestDelete(
+            CrudDeleteRequest.DeleteQuestion(
+                questionId = question.id,
+                contentPreview = question.content
             )
-        }
+        )
     }
 
     // --- Admin Users CRUD ---
@@ -882,67 +1086,283 @@ class QuizArenaViewModel(
     }
 
     fun openUserHistorySheet(userId: Long) {
-        requireAdmin {
-            _uiState.update { it.copy(viewingUserHistoryId = userId) }
-        }
+        _uiState.update { it.copy(viewingUserHistoryId = userId) }
     }
 
     fun closeUserHistorySheet() {
         _uiState.update { it.copy(viewingUserHistoryId = null) }
     }
 
+    fun deleteUserAttemptDirect(attemptId: Long) {
+        viewModelScope.launch {
+            when (val res = repository.attempts.deleteById(attemptId)) {
+                is CrudResult.Success -> res.message?.let { showToast(it) }
+                is CrudResult.ValidationError -> showToast(res.message)
+                is CrudResult.Failure -> showToast(res.message)
+            }
+        }
+    }
+
     fun requestDeleteUser(user: UserEntity) {
-        requireAdmin {
-            requestDelete(
-                CrudDeleteRequest.DeleteUser(
-                    userId = user.id,
-                    username = user.username
-                )
+        requestDelete(
+            CrudDeleteRequest.DeleteUser(
+                userId = user.id,
+                username = user.username
+            )
+        )
+    }
+
+    // --- Prototype Jump & Special States (Admin Studio) ---
+    fun jumpToScreen(screen: AppScreen) {
+        viewModelScope.launch {
+            stopTimer()
+            val state = _uiState.value
+            val ensuredUser = when {
+                screen.isAdmin -> state.users.find { it.role == UserRole.ADMIN } ?: state.currentUser
+                screen == AppScreen.Login || screen == AppScreen.Register -> state.currentUser
+                else -> state.currentUser ?: state.users.find { it.username == "MinhAnh" } ?: state.users.firstOrNull()
+            }
+            val firstTopic = state.topics.firstOrNull()
+
+            when (screen) {
+                AppScreen.Login, AppScreen.Register -> {
+                    _uiState.update {
+                        it.copy(
+                            currentScreen = screen,
+                            loginError = null,
+                            showRegisterSuccessBanner = false
+                        )
+                    }
+                }
+                AppScreen.ListQuiz, AppScreen.History -> {
+                    _uiState.update {
+                        it.copy(
+                            currentUser = ensuredUser,
+                            currentScreen = screen,
+                            simulateTopicsLoadError = false,
+                            forceEmptyHistoryPreview = false
+                        )
+                    }
+                }
+                AppScreen.QuizDetail -> {
+                    _uiState.update {
+                        it.copy(
+                            currentUser = ensuredUser,
+                            selectedTopicId = state.selectedTopicId ?: firstTopic?.id,
+                            currentScreen = AppScreen.QuizDetail
+                        )
+                    }
+                }
+                AppScreen.QuizPlay -> {
+                    _uiState.update { it.copy(currentUser = ensuredUser) }
+                    val tid = state.selectedTopicId ?: firstTopic?.id ?: return@launch
+                    startQuiz(tid, customStartIndex = 1, customRemainingSeconds = 14, preScore = 1)
+                }
+                AppScreen.QuizResult -> {
+                    val tid = state.selectedTopicId ?: firstTopic?.id ?: return@launch
+                    val topic = state.topics.find { it.id == tid } ?: firstTopic ?: return@launch
+                    val qs = repository.questions.getByTopic(topic.id)
+                    val sampleRecords = qs.mapIndexed { i, q ->
+                        when (i) {
+                            3 -> QuizAnswerRecord(q, (q.correctIndex + 1) % 4, AnswerOutcome.WRONG)
+                            else -> QuizAnswerRecord(q, q.correctIndex, AnswerOutcome.CORRECT)
+                        }
+                    }
+                    val correct = sampleRecords.count { it.outcome == AnswerOutcome.CORRECT }
+                    val wrong = sampleRecords.count { it.outcome == AnswerOutcome.WRONG }
+                    val total = sampleRecords.size.coerceAtLeast(1)
+                    _uiState.update {
+                        it.copy(
+                            currentUser = ensuredUser,
+                            currentScreen = AppScreen.QuizResult,
+                            simulateSaveError = false,
+                            quizResult = QuizResultState(
+                                topicId = topic.id,
+                                topicName = topic.name,
+                                topicIconKey = topic.iconKey,
+                                correctCount = correct,
+                                wrongCount = wrong,
+                                timeoutCount = 0,
+                                totalQuestions = total,
+                                scorePercent = (correct * 100) / total,
+                                records = sampleRecords,
+                                saveStatus = SaveResultStatus.SAVED
+                            )
+                        )
+                    }
+                }
+                AppScreen.AdminDashboard,
+                AppScreen.AdminCategories,
+                AppScreen.AdminTopics,
+                AppScreen.AdminQuestions,
+                AppScreen.AdminUsers -> {
+                    _uiState.update {
+                        it.copy(
+                            currentUser = ensuredUser,
+                            currentScreen = screen
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun triggerLoginErrorPreview() {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.Login,
+                loginUsername = "MinhAnh",
+                loginPassword = "sai_mat_khau",
+                loginError = "Tên đăng nhập hoặc mật khẩu không đúng.",
+                showRegisterSuccessBanner = false
             )
         }
     }
 
-    // --- Prototype Jump & Special States (Debug Admin Studio) ---
-    fun jumpToScreen(screen: AppScreen) = previewHandler.jumpToScreen(screen)
-    fun triggerLoginErrorPreview() = previewHandler.triggerLoginErrorPreview()
-    fun triggerRegisterSuccessBannerPreview() = previewHandler.triggerRegisterSuccessBannerPreview()
-    fun triggerLowTimeQuizPreview() = previewHandler.triggerLowTimeQuizPreview()
-    fun triggerSaveErrorPreview() = previewHandler.triggerSaveErrorPreview()
-    fun triggerEmptyHistoryPreview() = previewHandler.triggerEmptyHistoryPreview()
-    fun triggerZeroQuestionTopicPreview() = previewHandler.triggerZeroQuestionTopicPreview()
-    fun triggerTopicsLoadErrorPreview() = previewHandler.triggerTopicsLoadErrorPreview()
-    fun triggerContextualConfirmDialog() = previewHandler.triggerContextualConfirmDialog()
+    fun triggerRegisterSuccessBannerPreview() {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.Login,
+                loginUsername = "MinhAnh",
+                loginPassword = "",
+                loginError = null,
+                showRegisterSuccessBanner = true
+            )
+        }
+    }
+
+    fun triggerLowTimeQuizPreview() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val user = state.currentUser ?: state.users.find { it.username == "MinhAnh" }
+            val tid = state.selectedTopicId ?: state.topics.firstOrNull()?.id ?: return@launch
+            _uiState.update { it.copy(currentUser = user) }
+            startQuiz(tid, customStartIndex = 1, customRemainingSeconds = 4, preScore = 1)
+        }
+    }
+
+    fun triggerSaveErrorPreview() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val user = state.currentUser ?: state.users.find { it.username == "MinhAnh" }
+            val topic = state.topics.firstOrNull() ?: return@launch
+            val qs = repository.questions.getByTopic(topic.id)
+            val records = qs.mapIndexed { i, q ->
+                when (i) {
+                    2 -> QuizAnswerRecord(q, null, AnswerOutcome.TIMEOUT)
+                    4 -> QuizAnswerRecord(q, (q.correctIndex + 1) % 4, AnswerOutcome.WRONG)
+                    else -> QuizAnswerRecord(q, q.correctIndex, AnswerOutcome.CORRECT)
+                }
+            }
+            val correct = records.count { it.outcome == AnswerOutcome.CORRECT }
+            val wrong = records.count { it.outcome == AnswerOutcome.WRONG }
+            val timeout = records.count { it.outcome == AnswerOutcome.TIMEOUT }
+            val total = records.size.coerceAtLeast(1)
+
+            stopTimer()
+            _uiState.update {
+                it.copy(
+                    currentUser = user,
+                    currentScreen = AppScreen.QuizResult,
+                    simulateSaveError = true,
+                    quizResult = QuizResultState(
+                        topicId = topic.id,
+                        topicName = topic.name,
+                        topicIconKey = topic.iconKey,
+                        correctCount = correct,
+                        wrongCount = wrong,
+                        timeoutCount = timeout,
+                        totalQuestions = total,
+                        scorePercent = (correct * 100) / total,
+                        records = records,
+                        saveStatus = SaveResultStatus.ERROR
+                    )
+                )
+            }
+        }
+    }
+
+    fun triggerEmptyHistoryPreview() {
+        stopTimer()
+        val state = _uiState.value
+        val user = state.currentUser ?: state.users.find { it.username == "MinhAnh" }
+        _uiState.update {
+            it.copy(
+                currentUser = user,
+                currentScreen = AppScreen.History,
+                forceEmptyHistoryPreview = true
+            )
+        }
+    }
+
+    fun triggerZeroQuestionTopicPreview() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val admin = state.users.find { it.role == UserRole.ADMIN }
+            val hasZeroTopic = state.topicsWithStats.any { it.questionCount == 0 }
+            if (!hasZeroTopic) {
+                repository.topics.create(
+                    TopicEntity(
+                        name = "Văn học & Nghệ thuật",
+                        iconKey = "book",
+                        categoryId = state.systemCategories.lastOrNull()?.id
+                    )
+                )
+            }
+            stopTimer()
+            _uiState.update {
+                it.copy(
+                    currentUser = admin,
+                    currentScreen = AppScreen.AdminTopics,
+                    adminTopicTabMode = 1
+                )
+            }
+            showToast("Đã hiển thị chủ đề 0 câu hỏi với cảnh báo.")
+        }
+    }
+
+    fun triggerTopicsLoadErrorPreview() {
+        stopTimer()
+        val state = _uiState.value
+        val user = state.currentUser ?: state.users.find { it.username == "MinhAnh" }
+        _uiState.update {
+            it.copy(
+                currentUser = user,
+                currentScreen = AppScreen.ListQuiz,
+                simulateTopicsLoadError = true
+            )
+        }
+    }
+
+    fun triggerContextualConfirmDialog() {
+        val state = _uiState.value
+        when (state.currentScreen) {
+            AppScreen.QuizPlay -> requestExitQuiz()
+            AppScreen.QuizResult -> {
+                if (state.quizResult?.saveStatus == SaveResultStatus.ERROR) {
+                    attemptLeaveResult { openHome() }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            showUnsavedResultDialog = true,
+                            pendingLeaveResultAction = { openHome() }
+                        )
+                    }
+                }
+            }
+            AppScreen.History -> requestDeleteAllHistory()
+            AppScreen.AdminCategories -> state.systemCategories.firstOrNull()?.let { requestDeleteCategory(it) }
+            AppScreen.AdminTopics -> state.topics.firstOrNull()?.let { requestDeleteTopic(it) }
+            AppScreen.AdminQuestions -> state.questions.firstOrNull()?.let { requestDeleteQuestion(it) }
+            AppScreen.AdminUsers -> state.users.firstOrNull { it.id != state.currentUser?.id }?.let { requestDeleteUser(it) }
+            else -> requestLogout()
+        }
+    }
 
     override fun onCleared() {
         super.onCleared()
         stopTimer()
-        saveResultJob?.cancel()
-    }
-
-    private inline fun <T> MutableStateFlow<T>.updateAndGetCompat(function: (T) -> T): T {
-        while (true) {
-            val prev = value
-            val next = function(prev)
-            if (compareAndSet(prev, next)) return next
-        }
-    }
-
-    companion object {
-        fun factory(context: Context): ViewModelProvider.Factory {
-            val appContext = context.applicationContext
-            return object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    val database = QuizDatabase.getInstance(appContext)
-                    val repository = QuizRepository(database)
-                    val sessionStore = SharedPreferencesSessionStore(appContext)
-                    return QuizArenaViewModel(
-                        repository = repository,
-                        sessionPrefs = sessionStore,
-                        isDebugMode = BuildConfig.DEBUG
-                    ) as T
-                }
-            }
-        }
     }
 }
