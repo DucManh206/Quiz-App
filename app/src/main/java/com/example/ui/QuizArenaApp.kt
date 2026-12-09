@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,50 +52,56 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.BuildConfig
+import com.example.R
 import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.crud.CategoryEditorSheet
 import com.example.ui.components.crud.CrudDeleteConfirmDialog
+import com.example.ui.components.crud.PlayerCategoriesManagerSheet
+import com.example.ui.components.crud.TopicEditorSheet
+import com.example.ui.screens.admin.AdminCategoryListScreen
 import com.example.ui.screens.admin.AdminDashboardScreen
 import com.example.ui.screens.admin.AdminQuestionEditorDialog
 import com.example.ui.screens.admin.AdminQuestionListScreen
 import com.example.ui.screens.admin.AdminShellScaffold
-import com.example.ui.screens.admin.AdminTopicEditorSheet
 import com.example.ui.screens.admin.AdminTopicListScreen
 import com.example.ui.screens.admin.AdminUserHistorySheet
 import com.example.ui.screens.admin.AdminUserListScreen
+import com.example.ui.screens.player.CategoriesTabScreen
+import com.example.ui.screens.player.ExploreTabScreen
 import com.example.ui.screens.player.HistoryScreen
-import com.example.ui.screens.player.ListQuizScreen
 import com.example.ui.screens.player.LoginScreen
+import com.example.ui.screens.player.MyLibraryTabScreen
+import com.example.ui.screens.player.PlayerShellScaffold
+import com.example.ui.screens.player.ProfileTabScreen
 import com.example.ui.screens.player.QuizDetailScreen
 import com.example.ui.screens.player.QuizPlayScreen
 import com.example.ui.screens.player.QuizResultScreen
 import com.example.ui.screens.player.RegisterScreen
 import com.example.ui.state.AppScreen
-import com.example.ui.state.PendingResultDestination
+import com.example.ui.state.PlayerTab
 import com.example.ui.state.QuizArenaUiState
 import com.example.ui.studio.PrototypeStudioContent
 import com.example.ui.theme.QuizArenaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuizArenaApp() {
-    val context = LocalContext.current
-    val viewModel: QuizArenaViewModel = viewModel(
-        factory = remember(context) { QuizArenaViewModel.factory(context) }
-    )
+fun QuizArenaApp(
+    viewModel: QuizArenaViewModel = viewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val isDarkTheme = state.resolveDarkTheme(isSystemInDarkTheme())
-    val canAccessStudio = BuildConfig.DEBUG && state.isCurrentUserAdmin
 
+    // Compact mobile Prototype & Specs bottom sheet state (Admin only)
     var studioSheetOpen by remember { mutableStateOf(false) }
     var studioSheetInitialTab by remember { mutableIntStateOf(0) }
+    val canAccessStudio = state.isCurrentUserAdmin
 
     LaunchedEffect(canAccessStudio) {
         if (!canAccessStudio) {
@@ -112,7 +117,7 @@ fun QuizArenaApp() {
         }
     }
 
-    QuizArenaTheme(darkTheme = isDarkTheme) {
+    QuizArenaTheme(darkTheme = state.isDarkTheme) {
         if (!state.isReady) {
             Box(
                 modifier = Modifier
@@ -133,6 +138,7 @@ fun QuizArenaApp() {
             val isExpandedLayout = maxWidth >= 780.dp
 
             if (isExpandedLayout && canAccessStudio) {
+                // Wide / Tablet Admin layout: side-by-side preview + Prototype & Design Specs Studio
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -154,12 +160,13 @@ fun QuizArenaApp() {
                                 .height(844.dp.coerceAtMost(this@BoxWithConstraints.maxHeight - 32.dp))
                                 .shadow(18.dp, RoundedCornerShape(36.dp)),
                             shape = RoundedCornerShape(36.dp),
-                            border = BorderStroke(3.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
                             color = MaterialTheme.colorScheme.background
                         ) {
                             Scaffold(
                                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                                containerColor = MaterialTheme.colorScheme.background
+                                containerColor = MaterialTheme.colorScheme.background,
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0)
                             ) { inner ->
                                 QuizArenaScreenRouter(
                                     state = state,
@@ -180,7 +187,7 @@ fun QuizArenaApp() {
                     ) {
                         PrototypeStudioContent(
                             state = state,
-                            isDarkTheme = isDarkTheme,
+                            isDarkTheme = state.isDarkTheme,
                             initialTab = studioSheetInitialTab,
                             onToggleDarkTheme = viewModel::toggleDarkTheme,
                             onSwitchToPlayer = { viewModel.quickLoginAs("MinhAnh", false) },
@@ -197,57 +204,53 @@ fun QuizArenaApp() {
                         )
                     }
                 }
-            } else if (isExpandedLayout) {
+            } else {
+                // Native Android mobile & adaptive tablet layout (no web-style phone mockup frame)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.TopCenter
                 ) {
+                    val containerModifier = if (isExpandedLayout) {
+                        Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+
                     Scaffold(
-                        modifier = Modifier
-                            .widthIn(max = 840.dp)
-                            .fillMaxSize(),
+                        modifier = containerModifier,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        topBar = {
+                            if (canAccessStudio) {
+                                CompactPrototypeTopStrip(
+                                    state = state,
+                                    onToggleDarkTheme = { viewModel.toggleDarkTheme(!state.isDarkTheme) },
+                                    onOpenControls = {
+                                        studioSheetInitialTab = 0
+                                        studioSheetOpen = true
+                                    },
+                                    onOpenSpecs = {
+                                        studioSheetInitialTab = 1
+                                        studioSheetOpen = true
+                                    }
+                                )
+                            }
+                        }
                     ) { innerPadding ->
                         QuizArenaScreenRouter(
                             state = state,
                             viewModel = viewModel,
-                            modifier = Modifier.padding(innerPadding)
+                            modifier = Modifier
+                                .padding(innerPadding)
+                                .then(if (!canAccessStudio) Modifier.statusBarsPadding() else Modifier)
                         )
                     }
-                }
-            } else {
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    topBar = {
-                        if (canAccessStudio) {
-                            CompactPrototypeTopStrip(
-                                state = state,
-                                isDarkTheme = isDarkTheme,
-                                onToggleDarkTheme = { viewModel.toggleDarkTheme(!isDarkTheme) },
-                                onOpenControls = {
-                                    studioSheetInitialTab = 0
-                                    studioSheetOpen = true
-                                },
-                                onOpenSpecs = {
-                                    studioSheetInitialTab = 1
-                                    studioSheetOpen = true
-                                }
-                            )
-                        }
-                    }
-                ) { innerPadding ->
-                    QuizArenaScreenRouter(
-                        state = state,
-                        viewModel = viewModel,
-                        modifier = Modifier
-                            .padding(innerPadding)
-                            .then(if (!canAccessStudio) Modifier.statusBarsPadding() else Modifier)
-                    )
                 }
 
                 if (canAccessStudio && studioSheetOpen) {
@@ -260,7 +263,7 @@ fun QuizArenaApp() {
                     ) {
                         PrototypeStudioContent(
                             state = state,
-                            isDarkTheme = isDarkTheme,
+                            isDarkTheme = state.isDarkTheme,
                             initialTab = studioSheetInitialTab,
                             onToggleDarkTheme = viewModel::toggleDarkTheme,
                             onSwitchToPlayer = {
@@ -314,10 +317,53 @@ fun QuizArenaApp() {
             }
         }
 
-        AdminTopicEditorSheet(
+        // --- Shared CRUD Modals, Sheets & Confirmation Dialogs ---
+        val editingCategory = state.categoryEditor.editingItemOrNull
+        val initialCategoryTopicIds = remember(editingCategory, state.categoryTopicRefs) {
+            if (editingCategory == null) emptySet()
+            else state.categoryTopicRefs
+                .filter { it.categoryId == editingCategory.id }
+                .map { it.topicId }
+                .toSet()
+        }
+        CategoryEditorSheet(
+            editorMode = state.categoryEditor,
+            isPersonal = state.categoryEditorIsPersonal,
+            availableTopics = state.visibleTopicsForPlayer,
+            initialSelectedTopicIds = initialCategoryTopicIds,
+            onDismiss = viewModel::closeCategoryEditor,
+            onSave = viewModel::saveCategory
+        )
+
+        TopicEditorSheet(
             editorMode = state.topicEditor,
+            isPersonal = state.topicEditorIsPersonal,
+            availableCategories = if (state.topicEditorIsPersonal) {
+                state.systemCategories + state.personalCategories
+            } else {
+                state.systemCategories
+            },
             onDismiss = viewModel::closeTopicEditor,
             onSave = viewModel::saveTopic
+        )
+
+        PlayerCategoriesManagerSheet(
+            isOpen = state.showPlayerCategoriesSheet,
+            personalCategories = state.personalCategoriesWithStats,
+            onDismiss = viewModel::closePlayerCategoriesSheet,
+            onCreateCategory = {
+                viewModel.closePlayerCategoriesSheet()
+                viewModel.openCategoryEditor(category = null, isPersonal = true)
+            },
+            onSelectCategoryFilter = { catId ->
+                viewModel.selectHomeCategory(catId)
+                viewModel.selectPlayerTab(PlayerTab.Categories)
+            },
+            onEditCategory = { cat ->
+                viewModel.closePlayerCategoriesSheet()
+                viewModel.openCategoryEditor(category = cat, isPersonal = true)
+            },
+            onDeleteCategory = viewModel::requestDeleteCategory
         )
 
         AdminQuestionEditorDialog(
@@ -335,10 +381,11 @@ fun QuizArenaApp() {
                 user = viewingUser,
                 attempts = userAttempts,
                 onDismiss = viewModel::closeUserHistorySheet,
-                onDeleteAttempt = viewModel::requestDeleteAttempt
+                onDeleteAttempt = viewModel::deleteUserAttemptDirect
             )
         }
 
+        // Hộp thoại xác nhận xóa dùng chung cho toàn bộ thực thể CRUD
         CrudDeleteConfirmDialog(
             request = state.pendingDelete,
             onConfirm = viewModel::confirmPendingDelete,
@@ -347,9 +394,9 @@ fun QuizArenaApp() {
 
         if (state.showLogoutDialog) {
             ConfirmActionDialog(
-                title = "Đăng xuất tài khoản?",
-                message = "Bạn sẽ quay về màn hình đăng nhập. Dữ liệu điểm số ngoại tuyến vẫn được lưu an toàn.",
-                confirmText = "Đăng xuất",
+                title = stringResource(R.string.dialog_logout_title),
+                message = stringResource(R.string.dialog_logout_message),
+                confirmText = stringResource(R.string.action_logout),
                 isDestructive = true,
                 onConfirm = viewModel::confirmLogout,
                 onDismiss = viewModel::dismissLogoutDialog
@@ -358,10 +405,10 @@ fun QuizArenaApp() {
 
         if (state.showExitQuizDialog) {
             ConfirmActionDialog(
-                title = "Thoát lượt chơi?",
-                message = "Tiến độ hiện tại sẽ không được lưu vào lịch sử làm bài.",
-                confirmText = "Thoát",
-                dismissText = "Tiếp tục chơi",
+                title = stringResource(R.string.dialog_exit_quiz_title),
+                message = stringResource(R.string.dialog_exit_quiz_message),
+                confirmText = stringResource(R.string.dialog_exit_quiz_confirm),
+                dismissText = stringResource(R.string.dialog_exit_quiz_dismiss),
                 isDestructive = true,
                 onConfirm = viewModel::confirmExitQuiz,
                 onDismiss = viewModel::resumeQuiz
@@ -370,10 +417,10 @@ fun QuizArenaApp() {
 
         if (state.showUnsavedResultDialog) {
             ConfirmActionDialog(
-                title = "Kết quả chưa được lưu",
-                message = "Điểm của lượt chơi này chưa thể lưu vào lịch sử. Bạn vẫn muốn rời khỏi màn hình kết quả?",
-                confirmText = "Rời đi",
-                dismissText = "Ở lại",
+                title = stringResource(R.string.dialog_unsaved_title),
+                message = stringResource(R.string.dialog_unsaved_message),
+                confirmText = stringResource(R.string.dialog_unsaved_confirm),
+                dismissText = stringResource(R.string.dialog_unsaved_dismiss),
                 isDestructive = true,
                 onConfirm = viewModel::confirmLeaveUnsavedResult,
                 onDismiss = viewModel::dismissUnsavedResultDialog
@@ -385,7 +432,6 @@ fun QuizArenaApp() {
 @Composable
 private fun CompactPrototypeTopStrip(
     state: QuizArenaUiState,
-    isDarkTheme: Boolean,
     onToggleDarkTheme: () -> Unit,
     onOpenControls: () -> Unit,
     onOpenSpecs: () -> Unit
@@ -411,7 +457,11 @@ private fun CompactPrototypeTopStrip(
                         color = MaterialTheme.colorScheme.primary
                     ) {
                         Text(
-                            text = "Màn ${state.currentScreen.indexNumber}/${AppScreen.entries.size}",
+                            text = stringResource(
+                                R.string.studio_screen_counter,
+                                state.currentScreen.indexNumber,
+                                AppScreen.entries.size
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -441,13 +491,13 @@ private fun CompactPrototypeTopStrip(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Điều khiển prototype",
+                                contentDescription = stringResource(R.string.studio_prototype_cd),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "Prototype",
+                                text = stringResource(R.string.studio_prototype_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -467,13 +517,13 @@ private fun CompactPrototypeTopStrip(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Palette,
-                                contentDescription = "Design Specs",
+                                contentDescription = stringResource(R.string.studio_specs_cd),
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "Specs",
+                                text = stringResource(R.string.studio_specs_label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -488,8 +538,8 @@ private fun CompactPrototypeTopStrip(
                             .testTag("quick_toggle_theme")
                     ) {
                         Icon(
-                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Chuyển Light/Dark Mode",
+                            imageVector = if (state.isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = stringResource(R.string.action_toggle_theme),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -516,12 +566,20 @@ private fun QuizArenaScreenRouter(
             modifier = modifier,
             floatingActionButton = {
                 when (state.currentScreen) {
+                    AppScreen.AdminCategories -> {
+                        ExtendedFloatingActionButton(
+                            onClick = { viewModel.openCategoryEditor(category = null, isPersonal = false) },
+                            modifier = Modifier.testTag("admin_fab_add_category"),
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text(stringResource(R.string.admin_fab_add_category)) }
+                        )
+                    }
                     AppScreen.AdminTopics -> {
                         ExtendedFloatingActionButton(
-                            onClick = { viewModel.openTopicEditor(null) },
+                            onClick = { viewModel.openTopicEditor(topic = null, isPersonal = false) },
                             modifier = Modifier.testTag("admin_fab_add_topic"),
                             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text("Thêm chủ đề") }
+                            text = { Text(stringResource(R.string.admin_fab_add_topic)) }
                         )
                     }
                     AppScreen.AdminQuestions -> {
@@ -529,7 +587,7 @@ private fun QuizArenaScreenRouter(
                             onClick = { viewModel.openQuestionEditor() },
                             modifier = Modifier.testTag("admin_fab_add_question"),
                             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text("Thêm câu hỏi") }
+                            text = { Text(stringResource(R.string.admin_fab_add_question)) }
                         )
                     }
                     else -> Unit
@@ -540,15 +598,27 @@ private fun QuizArenaScreenRouter(
                 when (state.currentScreen) {
                     AppScreen.AdminDashboard -> AdminDashboardScreen(
                         state = state,
-                        onQuickAddTopic = { viewModel.openTopicEditor(null) },
+                        onQuickAddTopic = { viewModel.openTopicEditor(topic = null, isPersonal = false) },
                         onQuickAddQuestion = { viewModel.openQuestionEditor() },
+                        onOpenCategories = { viewModel.openAdminSection(AppScreen.AdminCategories) },
                         onOpenTopicQuestions = viewModel::openQuestionsForTopic
+                    )
+                    AppScreen.AdminCategories -> AdminCategoryListScreen(
+                        state = state,
+                        onCategorySearchChange = viewModel::onAdminCategorySearchChange,
+                        onOpenCategoryTopics = { catId ->
+                            viewModel.onAdminTopicCategoryFilterChange(catId)
+                            viewModel.openAdminSection(AppScreen.AdminTopics)
+                        },
+                        onEditCategory = { viewModel.openCategoryEditor(category = it, isPersonal = false) },
+                        onDeleteCategory = viewModel::requestDeleteCategory
                     )
                     AppScreen.AdminTopics -> AdminTopicListScreen(
                         state = state,
-                        onSearchChange = viewModel::onAdminTopicSearchChange,
+                        onTopicSearchChange = viewModel::onAdminTopicSearchChange,
+                        onTopicCategoryFilterChange = viewModel::onAdminTopicCategoryFilterChange,
                         onOpenTopicQuestions = viewModel::openQuestionsForTopic,
-                        onEditTopic = { viewModel.openTopicEditor(it) },
+                        onEditTopic = { viewModel.openTopicEditor(topic = it, isPersonal = it.isPersonal) },
                         onDeleteTopic = viewModel::requestDeleteTopic
                     )
                     AppScreen.AdminQuestions -> AdminQuestionListScreen(
@@ -572,7 +642,7 @@ private fun QuizArenaScreenRouter(
     } else {
         Crossfade(
             targetState = state.currentScreen,
-            modifier = modifier.navigationBarsPadding(),
+            modifier = modifier,
             label = "playerScreenCrossfade"
         ) { screen ->
             when (screen) {
@@ -583,7 +653,8 @@ private fun QuizArenaScreenRouter(
                     onPasswordChange = viewModel::onLoginPasswordChange,
                     onSubmitLogin = viewModel::submitLogin,
                     onNavigateToRegister = viewModel::openRegisterScreen,
-                    onQuickLogin = viewModel::quickLoginAs
+                    onQuickLogin = viewModel::quickLoginAs,
+                    modifier = Modifier.navigationBarsPadding()
                 )
                 AppScreen.Register -> RegisterScreen(
                     state = state,
@@ -591,48 +662,112 @@ private fun QuizArenaScreenRouter(
                     onUsernameChange = viewModel::onRegUsernameChange,
                     onPasswordChange = viewModel::onRegPasswordChange,
                     onConfirmPasswordChange = viewModel::onRegConfirmPasswordChange,
-                    onSubmitRegister = viewModel::submitRegister
+                    onSubmitRegister = viewModel::submitRegister,
+                    modifier = Modifier.navigationBarsPadding()
                 )
-                AppScreen.ListQuiz -> ListQuizScreen(
-                    state = state,
-                    onSearchChange = viewModel::onTopicSearchChange,
-                    onTopicClick = viewModel::openTopicDetail,
-                    onOpenHistory = viewModel::openHistory,
-                    onOpenAdmin = { viewModel.openAdminSection(AppScreen.AdminDashboard) },
-                    onLogoutClick = viewModel::requestLogout,
-                    onRetryLoad = viewModel::retryLoadTopics
-                )
+                AppScreen.ListQuiz -> PlayerShellScaffold(
+                    activeTab = state.activePlayerTab,
+                    onSelectTab = viewModel::selectPlayerTab,
+                    onCreatePersonalCategory = { viewModel.openCategoryEditor(category = null, isPersonal = true) },
+                    onCreatePersonalTopic = { viewModel.openTopicEditor(topic = null, isPersonal = true) }
+                ) { tabPadding ->
+                    Crossfade(
+                        targetState = state.activePlayerTab,
+                        modifier = Modifier.padding(tabPadding),
+                        label = "playerTabCrossfade"
+                    ) { tab ->
+                        when (tab) {
+                            PlayerTab.Explore -> ExploreTabScreen(
+                                state = state,
+                                onSearchChange = viewModel::onTopicSearchChange,
+                                onHomeScopeChange = viewModel::onHomeTopicScopeChange,
+                                onQuickPlayTopic = viewModel::startQuiz,
+                                onTopicClick = viewModel::openTopicDetail,
+                                onOpenCategoriesTab = { viewModel.selectPlayerTab(PlayerTab.Categories) },
+                                onCreatePersonalTopic = { viewModel.openTopicEditor(topic = null, isPersonal = true) },
+                                onOpenAdmin = { viewModel.openAdminSection(AppScreen.AdminDashboard) },
+                                onToggleDarkTheme = viewModel::toggleDarkTheme,
+                                onRetryLoad = viewModel::retryLoadTopics
+                            )
+                            PlayerTab.Categories -> CategoriesTabScreen(
+                                state = state,
+                                onScopeChange = viewModel::onCategoryTabScopeChange,
+                                onSelectCategory = viewModel::selectHomeCategory,
+                                onEditPersonalCategory = { cat ->
+                                    viewModel.openCategoryEditor(category = cat, isPersonal = true)
+                                },
+                                onDeletePersonalCategory = viewModel::requestDeleteCategory,
+                                onTopicClick = viewModel::openTopicDetail,
+                                onCreatePersonalCategory = { viewModel.openCategoryEditor(category = null, isPersonal = true) }
+                            )
+                            PlayerTab.Library -> MyLibraryTabScreen(
+                                state = state,
+                                onCreatePersonalTopic = { viewModel.openTopicEditor(topic = null, isPersonal = true) },
+                                onCreatePersonalCategory = { viewModel.openCategoryEditor(category = null, isPersonal = true) },
+                                onTopicClick = viewModel::openTopicDetail,
+                                onAddQuestionToTopic = { tid ->
+                                    viewModel.openQuestionEditor(
+                                        defaultTopicId = tid,
+                                        lockTopicSelection = !state.isCurrentUserAdmin
+                                    )
+                                },
+                                onEditTopic = { topic ->
+                                    viewModel.openTopicEditor(topic = topic, isPersonal = topic.isPersonal)
+                                },
+                                onDeleteTopic = viewModel::requestDeleteTopic
+                            )
+                            PlayerTab.Profile -> ProfileTabScreen(
+                                state = state,
+                                onToggleDarkTheme = viewModel::toggleDarkTheme,
+                                onOpenFullHistory = viewModel::openFullHistoryScreen,
+                                onRequestDeleteAttempt = viewModel::requestDeleteAttempt,
+                                onRequestDeleteAllHistory = viewModel::requestDeleteAllHistory,
+                                onOpenAdmin = { viewModel.openAdminSection(AppScreen.AdminDashboard) },
+                                onRequestLogout = viewModel::requestLogout
+                            )
+                        }
+                    }
+                }
                 AppScreen.QuizDetail -> {
                     val selected = state.topicsWithStats.find { it.topic.id == state.selectedTopicId }
                     QuizDetailScreen(
                         topicStats = selected,
                         onBack = viewModel::openHome,
-                        onStartQuiz = { viewModel.startQuiz(it) }
+                        onStartQuiz = { viewModel.startQuiz(it) },
+                        onAddQuestion = { tid ->
+                            viewModel.openQuestionEditor(
+                                defaultTopicId = tid,
+                                lockTopicSelection = !state.isCurrentUserAdmin
+                            )
+                        },
+                        onEditTopic = { topic ->
+                            viewModel.openTopicEditor(topic = topic, isPersonal = topic.isPersonal)
+                        },
+                        modifier = Modifier.navigationBarsPadding()
                     )
                 }
-                AppScreen.QuizPlay -> {
-                    // Collected only while playing so 1s timer ticks do not recompose the entire app shell.
-                    val playState by viewModel.quizPlayState.collectAsStateWithLifecycle()
-                    QuizPlayScreen(
-                        playState = playState,
-                        onRequestExit = viewModel::requestExitQuiz,
-                        onSelectOption = viewModel::selectAnswer,
-                        onNext = viewModel::nextQuestionOrFinish
-                    )
-                }
+                AppScreen.QuizPlay -> QuizPlayScreen(
+                    playState = state.quizPlay,
+                    onRequestExit = viewModel::requestExitQuiz,
+                    onSelectOption = viewModel::selectAnswer,
+                    onNext = viewModel::nextQuestionOrFinish,
+                    modifier = Modifier.navigationBarsPadding()
+                )
                 AppScreen.QuizResult -> QuizResultScreen(
                     result = state.quizResult,
-                    onBack = { viewModel.attemptLeaveResult(PendingResultDestination.Home) },
+                    onBack = { viewModel.attemptLeaveResult { viewModel.openHome() } },
                     onRetrySave = viewModel::retrySaveResult,
-                    onPlayAgain = { tid -> viewModel.attemptLeaveResult(PendingResultDestination.PlayAgain(tid)) },
-                    onOpenHistory = { viewModel.attemptLeaveResult(PendingResultDestination.History) },
-                    onChooseAnotherTopic = { viewModel.attemptLeaveResult(PendingResultDestination.Home) }
+                    onPlayAgain = { tid -> viewModel.attemptLeaveResult { viewModel.startQuiz(tid) } },
+                    onOpenHistory = { viewModel.attemptLeaveResult { viewModel.openHistory() } },
+                    onChooseAnotherTopic = { viewModel.attemptLeaveResult { viewModel.openHome() } },
+                    modifier = Modifier.navigationBarsPadding()
                 )
                 AppScreen.History -> HistoryScreen(
                     attempts = state.currentUserAttempts,
                     onBackToHome = viewModel::openHome,
                     onRequestDeleteAll = viewModel::requestDeleteAllHistory,
-                    onRequestDeleteAttempt = viewModel::requestDeleteAttempt
+                    onRequestDeleteAttempt = viewModel::requestDeleteAttempt,
+                    modifier = Modifier.navigationBarsPadding()
                 )
                 else -> Unit
             }

@@ -1,0 +1,8 @@
+{
+  "name": "Quiz Arena",
+  "description": "Ứng dụng trắc nghiệm ngoại tuyến bằng tiếng Việt với hệ thống danh mục câu hỏi, chủ đề cá nhân và bảng quản trị Admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
